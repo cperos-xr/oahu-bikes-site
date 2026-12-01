@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { cancelBooking } from "@/lib/booking/stripe-bookings";
+import { cancelBooking, confirmBooking, declineBooking } from "@/lib/booking/stripe-bookings";
 import {
   endAdminSession,
   isAdmin,
@@ -32,4 +32,24 @@ export async function cancelAction(formData) {
   }
   revalidatePath("/admin");
   redirect(booking ? `/admin?done=${encodeURIComponent(booking.ref)}` : "/admin?error=cancel");
+}
+
+async function runBookingAction(formData, fn, verb) {
+  if (!(await isAdmin())) redirect("/admin");
+  let booking = null;
+  try {
+    booking = await fn(String(formData.get("sessionId") || ""), { origin: await originFromHeaders() });
+  } catch (err) {
+    console.error(`[admin ${verb}]`, err);
+  }
+  revalidatePath("/admin");
+  redirect(booking ? `/admin?${verb}=${encodeURIComponent(booking.ref)}` : `/admin?error=${verb}`);
+}
+
+export async function confirmAction(formData) {
+  return runBookingAction(formData, confirmBooking, "confirmed");
+}
+
+export async function declineAction(formData) {
+  return runBookingAction(formData, declineBooking, "declined");
 }

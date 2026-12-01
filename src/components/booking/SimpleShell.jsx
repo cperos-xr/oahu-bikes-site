@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, Bike } from "lucide-react";
-import { CONTACT_EMAIL } from "@/lib/booking/config";
+import { CONTACT_EMAIL, PHONE, PHONE_TEL } from "@/lib/booking/config";
 
 // Minimal nav + footer for the booking pages, matching the homepage style.
 export default function SimpleShell({ children }) {
@@ -20,7 +20,8 @@ export default function SimpleShell({ children }) {
       {children}
       <footer className="border-t border-slate-100 bg-white/70">
         <div className="mx-auto max-w-6xl px-4 py-6 text-center text-sm text-slate-600">
-          Questions?{" "}
+          Questions? Call or text{" "}
+          <a className="text-sky-700 hover:underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a> or email{" "}
           <a className="text-sky-700 hover:underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           <div className="mt-2 text-xs text-slate-500">© {new Date().getFullYear()} Oahu.BIKE. All rights reserved.</div>
         </div>

@@ -16,6 +16,8 @@ export const metadata = {
   title: "Oahu E-Bikes | Easy, Affordable E-Bike Rentals on Oʻahu",
   description:
     "Reserve online, unlock, and ride Waikīkī, Ala Moana, and Diamond Head. Helmets and locks included. Optional hotel delivery available.",
+  // A markdown copy of the site for AI agents (src/app/index.md, src/lib/aiMirror.js).
+  alternates: { types: { "text/markdown": "https://www.oahu.bike/index.md" } },
 };
 
 

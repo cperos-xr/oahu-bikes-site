@@ -1,21 +1,27 @@
 // Server-only. Stripe is the booking database: every booking is a Checkout
 // Session whose metadata holds the rental window, bike count and pickup spot.
 //
-//   open session (unexpired)  -> "hold"      bikes held while the customer pays
-//   complete + paid           -> "confirmed"
-//   complete + processing     -> "pending"   (slow payment methods)
-//   fully refunded            -> "refunded"  bikes released
+//   open session (unexpired)  -> "hold"       bikes held while the customer checks out
+//   card authorized           -> "requested"  bikes held; waiting for you to call and confirm
+//   captured (paid)           -> "confirmed"
+//   complete + processing     -> "pending"    (slow payment methods)
+//   authorization cancelled   -> "released"   declined by you, or the 7-day hold expired
+//   fully refunded            -> "refunded"   bikes released
 //
-// Refunding a booking (from /admin or the Stripe dashboard) frees its bikes.
+// The booking's progress (requested / confirmed / declined / ...) is kept in
+// the PaymentIntent's metadata as booking_state. Refunding a booking (from
+// /admin or the Stripe dashboard) frees its bikes.
 
 import Stripe from "stripe";
-import { HOLD_MINUTES, MAX_ADVANCE_DAYS, RENTALS, getLocation } from "./config";
+import { HOLD_MINUTES, MAX_ADVANCE_DAYS, PHONE, REMIND_EVERY_MINUTES, REMIND_HOURS, RENTALS, getLocation } from "./config";
 import { bikesAvailable, blackoutIntervals, buildQuote, occupancy } from "./availability";
 import { formatRange } from "./time";
-import { sendBookingEmails } from "./email";
+import { sendCustomerEmail } from "./email";
+import { alertOwner } from "./alerts";
 
 export const APP_TAG = "oahu-bike-booking";
-const BLOCKING = new Set(["confirmed", "pending", "hold"]);
+const BLOCKING = new Set(["confirmed", "pending", "requested", "hold"]);
+const HELD = new Set(["confirmed", "pending", "requested"]);
 const REF_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 let stripeClient;
@@ -49,8 +55,11 @@ function toBooking(session, now = Date.now()) {
   let status;
   if (session.status === "open") status = session.expires_at * 1000 > now ? "hold" : "expired";
   else if (session.status !== "complete") status = "expired";
+  else if (pi?.status === "requires_capture") status = "requested";
+  else if (pi?.status === "canceled") status = "released";
   else if (charge?.refunded) status = "refunded";
-  else if (session.payment_status === "paid") status = "confirmed";
+  // A captured card hold is paid even if the session still says "unpaid".
+  else if (session.payment_status === "paid" || pi?.status === "succeeded") status = "confirmed";
   else if (pi?.status === "processing") status = "pending";
   else status = "failed";
 
@@ -79,6 +88,7 @@ function toBooking(session, now = Date.now()) {
     notes: session.custom_fields?.find((f) => f.key === "notes")?.text?.value || "",
     createdAt: session.created * 1000,
     paidAt: charge ? charge.created * 1000 : null,
+    remindedAt: Number(pi?.metadata?.reminded_at) || null,
     paymentIntentId: pi?.id || (typeof session.payment_intent === "string" ? session.payment_intent : null),
     livemode: session.livemode,
   };
@@ -198,6 +208,9 @@ export async function createCheckout(input, origin) {
     ],
     metadata,
     payment_intent_data: {
+      // Authorize only. You capture (charge) it from /admin once you've
+      // talked to the customer, or cancel it to release the hold.
+      capture_method: "manual",
       metadata,
       description: `Oahu.BIKE ${ref}: ${quote.bikes} × ${quote.rentalLabel}, ${when}`,
     },
@@ -213,7 +226,7 @@ export async function createCheckout(input, origin) {
     ],
     custom_text: {
       submit: {
-        message: `Your bikes are held for ${HOLD_MINUTES} minutes while you check out. We'll text your lockbox code before pickup.`,
+        message: `Your card is only authorized now, not charged. We'll call or text you from ${PHONE} to confirm, and you're charged when we do. If we can't make it work, the hold is released.`,
       },
     },
     // Stripe requires at least 30 minutes; the extra minute avoids edge rejections.
@@ -225,43 +238,85 @@ export async function createCheckout(input, origin) {
   return { url: session.url };
 }
 
-// Runs once a booking is paid (from the webhook and the confirmation page —
-// whichever gets there first). If two people paid for the last bikes at the
-// same moment, the later payment is refunded automatically.
-export async function finalizeBooking(sessionId, { origin } = {}) {
+// Runs once checkout completes (from the webhook, the reminder sweep, or the
+// confirmation page when there's no webhook). Checks the bikes are still
+// free, then marks the booking as a request and alerts you. If two people
+// asked for the last bikes at the same moment, the later card hold is
+// released automatically.
+export async function finalizeBooking(sessionId, { origin, now = Date.now() } = {}) {
   const stripe = requireStripe();
   const booking = await getBooking(sessionId);
-  if (!booking || booking.status !== "confirmed" || booking.state) return booking;
+  if (!booking || booking.state) return booking;
+  if (booking.status !== "requested" && booking.status !== "confirmed") return booking;
 
-  const paidFirst = (b) =>
+  const firstIn = (b) =>
     (b.paidAt ?? b.createdAt) - (booking.paidAt ?? booking.createdAt) || (b.id < booking.id ? -1 : 1);
-  const earlier = (await listBookings()).filter(
-    (b) => b.id !== booking.id && (b.status === "confirmed" || b.status === "pending") && paidFirst(b) < 0
-  );
+  const earlier = (await listBookings()).filter((b) => b.id !== booking.id && HELD.has(b.status) && firstIn(b) < 0);
   const fits = bikesAvailable(busyIntervals(earlier), booking.start, booking.end) >= booking.bikes;
 
   if (fits) {
-    await stripe.paymentIntents.update(booking.paymentIntentId, { metadata: { booking_state: "confirmed" } });
-    booking.state = "confirmed";
-    await sendBookingEmails("confirmed", booking, { origin });
+    // "confirmed" only for an older, already-charged booking.
+    const state = booking.status === "requested" ? "requested" : "confirmed";
+    // reminded_at starts the reminder clock now, not at checkout, so a
+    // request announced late by the sweep isn't re-alerted a minute later.
+    await stripe.paymentIntents.update(booking.paymentIntentId, {
+      metadata: { booking_state: state, reminded_at: String(now) },
+    });
+    booking.state = state;
+    await Promise.all([sendCustomerEmail(state, booking), alertOwner(state, booking, { origin })]);
     return booking;
   }
 
-  await stripe.refunds.create(
-    {
-      payment_intent: booking.paymentIntentId,
-      reason: "requested_by_customer",
-      metadata: { app: APP_TAG, ref: booking.ref, why: "overbooked" },
-    },
-    { idempotencyKey: `overbooked-${booking.id}` }
-  );
   await stripe.paymentIntents.update(booking.paymentIntentId, { metadata: { booking_state: "overbooked" } });
-  Object.assign(booking, { status: "refunded", state: "overbooked", amountRefunded: booking.amountTotal });
-  await sendBookingEmails("overbooked", booking, { origin });
+  if (booking.status === "requested") {
+    await stripe.paymentIntents.cancel(booking.paymentIntentId, {}, { idempotencyKey: `overbooked-${booking.id}` });
+    Object.assign(booking, { status: "released", state: "overbooked", amountRefunded: 0 });
+  } else {
+    await stripe.refunds.create(
+      {
+        payment_intent: booking.paymentIntentId,
+        reason: "requested_by_customer",
+        metadata: { app: APP_TAG, ref: booking.ref, why: "overbooked" },
+      },
+      { idempotencyKey: `overbooked-${booking.id}` }
+    );
+    Object.assign(booking, { status: "refunded", state: "overbooked", amountRefunded: booking.amountTotal });
+  }
+  await Promise.all([sendCustomerEmail("overbooked", booking), alertOwner("overbooked", booking, { origin })]);
   return booking;
 }
 
-// Admin cancel: full refund for paid bookings, or release an unpaid hold.
+// Admin confirm: you've talked to the customer, so charge the card.
+export async function confirmBooking(sessionId, { origin } = {}) {
+  const stripe = requireStripe();
+  const booking = await getBooking(sessionId);
+  if (!booking) throw new Error(`No booking for ${sessionId}`);
+  if (booking.status !== "requested") return booking;
+
+  await stripe.paymentIntents.capture(booking.paymentIntentId, {}, { idempotencyKey: `capture-${booking.id}` });
+  await stripe.paymentIntents.update(booking.paymentIntentId, { metadata: { booking_state: "confirmed" } });
+  Object.assign(booking, { status: "confirmed", state: "confirmed" });
+  await Promise.all([sendCustomerEmail("confirmed", booking), alertOwner("confirmed", booking, { origin })]);
+  return booking;
+}
+
+// Admin decline: release the card hold. Nothing was charged, so there's no
+// refund and no Stripe fee.
+export async function declineBooking(sessionId, { origin } = {}) {
+  const stripe = requireStripe();
+  const booking = await getBooking(sessionId);
+  if (!booking) throw new Error(`No booking for ${sessionId}`);
+  if (booking.status !== "requested") return booking;
+
+  await stripe.paymentIntents.update(booking.paymentIntentId, { metadata: { booking_state: "declined" } });
+  await stripe.paymentIntents.cancel(booking.paymentIntentId, {}, { idempotencyKey: `decline-${booking.id}` });
+  Object.assign(booking, { status: "released", state: "declined" });
+  await Promise.all([sendCustomerEmail("declined", booking), alertOwner("declined", booking, { origin })]);
+  return booking;
+}
+
+// Admin cancel: release an unpaid checkout hold or card hold, or fully refund
+// a confirmed booking.
 export async function cancelBooking(sessionId, { origin } = {}) {
   const stripe = requireStripe();
   const booking = await getBooking(sessionId);
@@ -271,6 +326,7 @@ export async function cancelBooking(sessionId, { origin } = {}) {
     await stripe.checkout.sessions.expire(sessionId);
     return booking;
   }
+  if (booking.status === "requested") return declineBooking(sessionId, { origin });
   if (booking.status !== "confirmed" && booking.status !== "pending") return booking;
 
   await stripe.refunds.create(
@@ -283,6 +339,44 @@ export async function cancelBooking(sessionId, { origin } = {}) {
   );
   await stripe.paymentIntents.update(booking.paymentIntentId, { metadata: { booking_state: "cancelled" } });
   Object.assign(booking, { status: "refunded", state: "cancelled", amountRefunded: booking.amountTotal });
-  await sendBookingEmails("cancelled", booking, { origin });
+  await Promise.all([sendCustomerEmail("cancelled", booking), alertOwner("cancelled", booking, { origin })]);
   return booking;
+}
+
+function hawaiiHour(ms) {
+  return new Date(ms - 10 * 60 * 60 * 1000).getUTCHours();
+}
+
+// Run every few minutes by the cron (/api/cron/bookings). Safe to run as often
+// as you like: each step records what it did in Stripe, so nothing repeats
+// early.
+//   - a request the webhook never announced gets announced now
+//   - a request you haven't answered re-alerts you every REMIND_EVERY_MINUTES
+//     (only during REMIND_HOURS, Hawaii time)
+//   - a card hold that expired unanswered (Stripe drops them after 7 days)
+//     tells you and the customer
+export async function sweepBookings({ origin, now = Date.now() } = {}) {
+  const stripe = requireStripe();
+  const hour = hawaiiHour(now);
+  const awake = hour >= REMIND_HOURS.from && hour < REMIND_HOURS.to;
+  const done = { announced: [], reminded: [], expired: [] };
+
+  for (const b of await listBookings()) {
+    if (b.status === "requested" && !b.state) {
+      await finalizeBooking(b.id, { origin, now });
+      done.announced.push(b.ref);
+    } else if (b.status === "requested" && b.state === "requested" && awake && b.end > now) {
+      const last = b.remindedAt || b.paidAt || b.createdAt;
+      if (now - last < REMIND_EVERY_MINUTES * 60 * 1000) continue;
+      await stripe.paymentIntents.update(b.paymentIntentId, { metadata: { reminded_at: String(now) } });
+      await alertOwner("reminder", b, { origin });
+      done.reminded.push(b.ref);
+    } else if (b.status === "released" && b.state === "requested") {
+      await stripe.paymentIntents.update(b.paymentIntentId, { metadata: { booking_state: "expired" } });
+      b.state = "expired";
+      await Promise.all([sendCustomerEmail("expired", b), alertOwner("expired", b, { origin })]);
+      done.expired.push(b.ref);
+    }
+  }
+  return done;
 }

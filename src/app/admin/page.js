@@ -1,11 +1,12 @@
-import { ExternalLink, LogOut } from "lucide-react";
+import { ExternalLink, LogOut, Phone } from "lucide-react";
 import SimpleShell from "@/components/booking/SimpleShell";
 import { BLACKOUTS, FLEET_SIZE } from "@/lib/booking/config";
 import { emailConfigured } from "@/lib/booking/email";
+import { alertChannels } from "@/lib/booking/alerts";
 import { getStripe, listBookings } from "@/lib/booking/stripe-bookings";
 import { adminConfigured, isAdmin } from "@/lib/booking/server-utils";
 import { formatMoney, formatRange } from "@/lib/booking/time";
-import { cancelAction, loginAction, logoutAction } from "./actions";
+import { cancelAction, confirmAction, declineAction, loginAction, logoutAction } from "./actions";
 import ConfirmSubmit from "./ConfirmSubmit";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +14,26 @@ export const metadata = { title: "Bookings | Oahu.BIKE", robots: { index: false,
 
 const ACTIVE = new Set(["confirmed", "pending", "hold"]);
 
+function ago(ms) {
+  const min = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} hr ago` : `${Math.round(h / 24)} days ago`;
+}
+
 function badge(b) {
+  if (b.status === "released") {
+    return {
+      declined: ["Declined (hold released)", "bg-slate-200 text-slate-700"],
+      overbooked: ["Auto-released (overlap)", "bg-rose-100 text-rose-800"],
+    }[b.state] || ["Card hold expired", "bg-slate-200 text-slate-700"];
+  }
   if (b.status === "refunded") {
     if (b.state === "overbooked") return ["Auto-refunded (overlap)", "bg-rose-100 text-rose-800"];
     return ["Refunded", "bg-slate-200 text-slate-700"];
   }
   return {
+    requested: ["Needs your OK", "bg-amber-200 text-amber-900"],
     confirmed: ["Confirmed", "bg-emerald-100 text-emerald-800"],
     pending: ["Payment processing", "bg-amber-100 text-amber-800"],
     hold: ["In checkout", "bg-sky-100 text-sky-800"],
@@ -35,8 +50,9 @@ function BookingItem({ b }) {
     ? `https://dashboard.stripe.com/${b.livemode ? "" : "test/"}payments/${b.paymentIntentId}`
     : null;
   const canCancel = b.status === "confirmed" || b.status === "hold";
+  const requested = b.status === "requested";
   return (
-    <li className="rounded-2xl border border-slate-200 bg-white p-4 md:p-5">
+    <li className={`rounded-2xl border bg-white p-4 md:p-5 ${requested ? "border-amber-400 ring-2 ring-amber-200" : "border-slate-200"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="font-semibold text-slate-900">{formatRange(b.start, b.end)}</div>
@@ -58,6 +74,43 @@ function BookingItem({ b }) {
         {b.notes && <div>Staying at: {b.notes}</div>}
         {b.partner && <div>Via partner page: {b.partner}</div>}
       </div>
+
+      {requested && (
+        <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+          <p>
+            Requested {ago(b.paidAt ?? b.createdAt)}. Their card is authorized for {formatMoney(b.amountTotal)} but{" "}
+            <strong>not charged</strong>. Call or text them, then confirm or decline.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {b.customer.phone && (
+              <a
+                href={`tel:${b.customer.phone}`}
+                className="flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100"
+              >
+                <Phone className="h-4 w-4" /> Call {b.customer.name ? b.customer.name.split(" ")[0] : "them"}
+              </a>
+            )}
+            <form action={confirmAction}>
+              <input type="hidden" name="sessionId" value={b.id} />
+              <ConfirmSubmit
+                message={`Confirm ${b.ref} and charge their card ${formatMoney(b.amountTotal)}? They'll get a confirmation email.`}
+                className="rounded-xl bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Confirm &amp; charge {formatMoney(b.amountTotal)}
+              </ConfirmSubmit>
+            </form>
+            <form action={declineAction}>
+              <input type="hidden" name="sessionId" value={b.id} />
+              <ConfirmSubmit
+                message={`Decline ${b.ref}? The card hold is released (they pay nothing) and they get an email saying you couldn't confirm.`}
+                className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+              >
+                Decline
+              </ConfirmSubmit>
+            </form>
+          </div>
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-sm">
         <span className="text-slate-500">
@@ -94,10 +147,14 @@ function BookingItem({ b }) {
 function SetupStatus() {
   const key = process.env.STRIPE_SECRET_KEY || "";
   const live = /^(sk|rk)_live_/.test(key);
+  const alerts = alertChannels();
   const items = [
     [`Stripe: ${live ? "LIVE mode" : "test mode"}`, true],
     ["Webhook secret", Boolean(process.env.STRIPE_WEBHOOK_SECRET)],
+    ["Phone alerts (ntfy)", alerts.ntfy],
+    ["Discord alerts", alerts.discord],
     ["Booking emails", emailConfigured()],
+    ...(alerts.call ? [["Phone call on new requests", true]] : []),
     ["SITE_URL", Boolean(process.env.SITE_URL)],
   ];
   return (
@@ -188,9 +245,10 @@ export default async function AdminPage({ searchParams }) {
   }
 
   const now = Date.now();
+  const waiting = bookings.filter((b) => b.status === "requested").sort((a, b) => a.start - b.start);
   const upcoming = bookings.filter((b) => ACTIVE.has(b.status) && b.end >= now).sort((a, b) => a.start - b.start);
   const past = bookings
-    .filter((b) => !upcoming.includes(b) && b.status !== "hold" && b.status !== "expired")
+    .filter((b) => !upcoming.includes(b) && !waiting.includes(b) && b.status !== "hold" && b.status !== "expired")
     .sort((a, b) => b.start - a.start)
     .slice(0, 50);
 
@@ -206,6 +264,21 @@ export default async function AdminPage({ searchParams }) {
       </div>
       <SetupStatus />
 
+      {sp.confirmed && (
+        <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          {sp.confirmed} is confirmed. Their card was charged and they got a confirmation email.
+        </p>
+      )}
+      {sp.declined && (
+        <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800">
+          {sp.declined} was declined. The card hold is released and they got an email.
+        </p>
+      )}
+      {(sp.error === "confirmed" || sp.error === "declined") && (
+        <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          That didn&rsquo;t go through. Refresh and try again, or handle the payment in the Stripe dashboard.
+        </p>
+      )}
       {sp.done && (
         <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           {sp.done} was cancelled. Any payment was refunded in full and the bikes are free again.
@@ -220,6 +293,17 @@ export default async function AdminPage({ searchParams }) {
         <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           Couldn&rsquo;t load bookings from Stripe. Check the server logs and your STRIPE_SECRET_KEY.
         </p>
+      )}
+
+      {waiting.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-lg font-semibold text-amber-900">Waiting for you ({waiting.length})</h2>
+          <ul className="space-y-3">
+            {waiting.map((b) => (
+              <BookingItem key={b.id} b={b} />
+            ))}
+          </ul>
+        </section>
       )}
 
       <section>

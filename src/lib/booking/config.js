@@ -4,6 +4,10 @@
 
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "info@oahu.bike";
 
+// Call or text. Shown on every booking page and in every customer email.
+export const PHONE = "(808) 427-4040";
+export const PHONE_TEL = "+18084274040";
+
 // Total bikes that can be out at the same time.
 export const FLEET_SIZE = 6;
 
@@ -43,14 +47,25 @@ export const PICKUP_TIMES = [
   "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00",
 ];
 
-// How far ahead a booking must start, so there's time to stage the bikes.
-export const MIN_LEAD_HOURS = 3;
+// How far ahead a booking must start: time to call the customer, charge the
+// batteries, and get the bikes down to the pickup spot. Sooner than this is by
+// phone only.
+export const MIN_LEAD_HOURS = 24;
 // How far into the future customers can book.
 export const MAX_ADVANCE_DAYS = 180;
 // Gap kept after every rental for charging / moving bikes.
 export const TURNAROUND_MINUTES = 60;
 // How long an unpaid checkout holds its bikes (Stripe's minimum is 30).
 export const HOLD_MINUTES = 30;
+
+// Online bookings are requests. Checkout only authorizes the card; the
+// customer is charged when you confirm in /admin after talking to them, and
+// declining releases the hold (no charge, no refund, no Stripe fee).
+// Until you act, your phone is re-alerted this often...
+export const REMIND_EVERY_MINUTES = 15;
+// ...but only between these Hawaii-time hours (24h clock). The first alert
+// for a new request always goes out, day or night.
+export const REMIND_HOURS = { from: 7, to: 21 };
 
 // Public pickup spots are always offered. Partner spots only show up when
 // booking from that partner's page (e.g. /hotels/surfjack).
@@ -72,7 +87,9 @@ export const BLACKOUTS = [];
 
 // Shown next to the "I agree" checkbox. Review and adjust to your policies.
 export const RENTAL_TERMS = [
-  "Free cancellation up to 24 hours before pickup — email us and we'll refund you in full.",
+  `Online bookings are requests: your card is authorized, not charged, until we call or text you from ${PHONE} to confirm. If we can't confirm, the hold is released and you pay nothing.`,
+  `Bookings need 24 hours' notice. For anything sooner, call or text ${PHONE}.`,
+  `Free cancellation up to 24 hours before pickup. Call, text or email us and we'll refund you in full.`,
   "Riders must be 18 or older. Helmets are provided; please wear them.",
   "Always lock the bike with the included U-lock. You're responsible for the bike while it's with you.",
   "Please return on time to the same spot. Late returns may be charged for the extra time.",

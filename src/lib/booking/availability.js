@@ -6,6 +6,7 @@ import {
   FLEET_SIZE,
   MAX_ADVANCE_DAYS,
   MIN_LEAD_HOURS,
+  PHONE,
   PICKUP_TIMES,
   RENTALS,
   TURNAROUND_MINUTES,
@@ -65,7 +66,7 @@ export function rentalHours(rental, days) {
 // Returns an error message if a pickup time is outside the booking window.
 export function checkStartTime(start, now = Date.now()) {
   if (start < now + MIN_LEAD_HOURS * HOUR_MS) {
-    return `Pickups need to be booked at least ${MIN_LEAD_HOURS} hours ahead.`;
+    return `Online bookings need ${MIN_LEAD_HOURS} hours' notice. For anything sooner, call or text ${PHONE}.`;
   }
   const lastDay = addDays(hawaiiDateStr(now), MAX_ADVANCE_DAYS);
   if (hawaiiDateStr(start) > lastDay) {

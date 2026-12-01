@@ -224,7 +224,7 @@ export default function WhiteSandsPage() {
             <CardContent>
               <div className="space-y-4">
                 {[
-                  { step: 1, title: "Book Online", desc: "Reserve your bike and receive confirmation via email" },
+                  { step: 1, title: "Request Online", desc: "Request your bike at least 24 hours ahead. We call or text to confirm before you're charged" },
                   { step: 2, title: "Get Your Code", desc: "Receive lockbox code via text 1 hour before pickup" },
                   { step: 3, title: "Locate the Bikes", desc: "Find the bike rack at the specified hotel location" },
                   { step: 4, title: "Unlock & Go", desc: "Use your code to open lockbox, grab key, helmet & U-lock" },

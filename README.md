@@ -11,6 +11,27 @@ npm run dev                  # http://localhost:3000
 
 ## How booking works
 
+**Bookings are requests, with 24 hours' notice.** Checkout only *authorizes* the
+customer's card. You get an alert on every channel that's switched on (phone push via
+ntfy, Discord, email), call or text the customer, then press **Confirm & charge** or
+**Decline** in `/admin`. Declining releases the hold: no charge, no refund, no Stripe
+fee. Until you answer, a cron (`vercel.json`, every 5 minutes) re-alerts you every 15
+minutes between 7 AM and 9 PM Hawaii time. Stripe drops a card hold after 7 days, so
+confirm before then. The customer sees (808) 427-4040 everywhere for anything sooner
+than 24 hours.
+
+Alert setup (Vercel > Settings > Environment Variables, then redeploy):
+
+- **Phone alarm:** install the ntfy app, subscribe to a long random topic name, and set
+  `NTFY_TOPIC` to it. New requests arrive at max priority. In the app, give that topic
+  a loud custom sound. To have ntfy *phone* you as well, set `NTFY_TOKEN` and
+  `NTFY_CALL=yes` (paid ntfy.sh plan, verified number).
+- **Discord:** set `DISCORD_WEBHOOK_URL` (and `DISCORD_MENTION` to ping yourself).
+- **Email:** the Resend settings below.
+
+`/admin` shows which ones are on.
+
+
 - **`/book`** is the booking page (hotel pages embed the same form). Customers pick
   a rental, date, time, number of bikes and a pickup spot, then pay on Stripe's hosted
   checkout page.
@@ -58,7 +79,7 @@ cancellation. Verify the `oahu.bike` domain in Resend, then set `RESEND_API_KEY`
 
 ## Day to day
 
-- New booking → you get an email (Stripe, plus Resend if set up) → text the customer the
-  lockbox code and pin before pickup. `/admin` has everything in pickup order.
+- New request → your phone goes off (and Discord/email) → call or text the customer →
+  **Confirm & charge** in `/admin` → text them the lockbox code and pin before pickup.
 - Customer cancels → `/admin` → **Cancel & refund**.
 - Bike in the shop or a day off → add an entry to `BLACKOUTS` in `config.js`, push.

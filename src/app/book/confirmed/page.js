@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CalendarPlus, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { CalendarPlus, CheckCircle2, Clock, Phone, XCircle } from "lucide-react";
 import SimpleShell from "@/components/booking/SimpleShell";
-import { CONTACT_EMAIL } from "@/lib/booking/config";
-import { finalizeBooking, getStripe } from "@/lib/booking/stripe-bookings";
+import { CONTACT_EMAIL, PHONE, PHONE_TEL } from "@/lib/booking/config";
+import { finalizeBooking, getBooking, getStripe } from "@/lib/booking/stripe-bookings";
 import { originFromHeaders } from "@/lib/booking/server-utils";
 import { formatClock, formatDate, formatMoney } from "@/lib/booking/time";
 
@@ -16,7 +16,7 @@ function googleCalendarUrl(b) {
     text: `Oahu.BIKE e-bike rental (${b.ref})`,
     dates: `${stamp(b.start)}/${stamp(b.end)}`,
     location: [b.locationName, b.locationAddress].filter(Boolean).join(", "),
-    details: `${b.bikes} × ${b.rentalLabel}. We'll text your lockbox code before pickup. Questions: ${CONTACT_EMAIL}`,
+    details: `${b.bikes} × ${b.rentalLabel}. We'll text your lockbox code before pickup. Questions: call or text ${PHONE}`,
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
@@ -47,7 +47,7 @@ function Details({ b }) {
         {b.locationName}
         {b.locationAddress && <span className="block font-normal text-slate-500">{b.locationAddress}</span>}
       </Row>
-      <Row label="Total paid">{formatMoney(b.amountTotal)}</Row>
+      <Row label={b.status === "requested" ? "Total (not charged yet)" : "Total paid"}>{formatMoney(b.amountTotal)}</Row>
     </dl>
   );
 }
@@ -65,11 +65,63 @@ function Status({ icon: Icon, tone, title, children }) {
 const btn = "inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 font-medium transition";
 
 function Content({ booking: b }) {
+  if (b?.status === "requested") {
+    return (
+      <>
+        <Status icon={Clock} tone="text-sky-500" title="Request received!">
+          <p>
+            Mahalo! Your card is only <strong>authorized, not charged</strong>. We&rsquo;ll call or text you from{" "}
+            <a className="whitespace-nowrap font-medium text-sky-700 underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a> to confirm
+            {b.customer.phone ? ` at ${b.customer.phone}` : ""}.
+          </p>
+        </Status>
+        <Details b={b} />
+        <div className="mt-6 rounded-2xl border border-sky-100 bg-sky-50 p-5 text-sm text-slate-700">
+          <h2 className="mb-2 font-semibold text-slate-900">What happens next</h2>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>We check the bikes are charged and ready for your time, then call or text to confirm.</li>
+            <li>You&rsquo;re charged {formatMoney(b.amountTotal)} only when we confirm. If we can&rsquo;t make it work, the hold is released and you pay nothing.</li>
+            <li>Once confirmed, we text your lockbox code and the exact pickup pin before pickup.</li>
+          </ul>
+        </div>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <a href={`tel:${PHONE_TEL}`} className={`${btn} bg-sky-600 text-white hover:bg-sky-700`}>
+            <Phone className="h-5 w-5" /> Call {PHONE} to confirm now
+          </a>
+          <Link href="/" className={`${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
+            Back to home
+          </Link>
+        </div>
+        <p className="mt-3 text-center text-xs text-slate-500">Booking number {b.ref}. Have it handy when you call.</p>
+      </>
+    );
+  }
+
+  if (b?.status === "released") {
+    const overbooked = b.state === "overbooked";
+    return (
+      <Status icon={XCircle} tone="text-rose-500" title={overbooked ? "Sorry, those bikes were just taken" : "We couldn't confirm this booking"}>
+        <p>
+          {overbooked
+            ? "Someone booked the last bikes for that time moments before your request came in. "
+            : "We weren't able to confirm this request. "}
+          The hold on your card was released, so you were not charged. Call or text{" "}
+          <a className="whitespace-nowrap text-sky-700 underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a> and we&rsquo;ll find another time.
+        </p>
+        <div className="mt-6">
+          <Link href="/book" className={`${btn} bg-sky-600 text-white hover:bg-sky-700`}>
+            Pick another time
+          </Link>
+        </div>
+      </Status>
+    );
+  }
+
   if (b?.status === "confirmed") {
     return (
       <>
         <Status icon={CheckCircle2} tone="text-emerald-500" title="You're booked!">
-          <p>Mahalo! A receipt is on its way{b.customer.email ? ` to ${b.customer.email}` : ""}.</p>
+          <p>Mahalo! Your booking is confirmed and a receipt is on its way{b.customer.email ? ` to ${b.customer.email}` : ""}.</p>
         </Status>
         <Details b={b} />
         <div className="mt-6 rounded-2xl border border-sky-100 bg-sky-50 p-5 text-sm text-slate-700">
@@ -81,8 +133,8 @@ function Content({ booking: b }) {
             </li>
             <li>Your key, helmet and U-lock are in the lockbox.</li>
             <li>
-              Need to change or cancel? Email <a className="text-sky-700 underline" href={`mailto:${CONTACT_EMAIL}?subject=Booking%20${b.ref}`}>{CONTACT_EMAIL}</a>{" "}
-              with your booking number.
+              Need to change or cancel? Call or text <a className="whitespace-nowrap text-sky-700 underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a> or email{" "}
+              <a className="text-sky-700 underline" href={`mailto:${CONTACT_EMAIL}?subject=Booking%20${b.ref}`}>{CONTACT_EMAIL}</a> with your booking number.
             </li>
           </ul>
         </div>
@@ -145,8 +197,8 @@ function Content({ booking: b }) {
   return (
     <Status icon={XCircle} tone="text-slate-400" title="We couldn't find that booking">
       <p>
-        If you were charged, email <a className="text-sky-700 underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> with
-        your receipt and we&rsquo;ll sort it out right away.
+        If you were charged, call or text <a className="whitespace-nowrap text-sky-700 underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a> or email{" "}
+        <a className="text-sky-700 underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> with your receipt and we&rsquo;ll sort it out right away.
       </p>
       <div className="mt-6">
         <Link href="/book" className={`${btn} bg-sky-600 text-white hover:bg-sky-700`}>
@@ -162,8 +214,12 @@ export default async function ConfirmedPage({ searchParams }) {
   let booking = null;
   if (typeof sessionId === "string" && sessionId.startsWith("cs_") && getStripe()) {
     try {
-      // Also runs the overbooking check, in case the webhook hasn't yet.
-      booking = await finalizeBooking(sessionId, { origin: await originFromHeaders() });
+      // With a webhook, it (or the cron sweep) announces the request, so this
+      // page only reads it; finalizing here too would alert you twice.
+      // Without one, this page runs the overlap check and the alerts.
+      booking = process.env.STRIPE_WEBHOOK_SECRET
+        ? await getBooking(sessionId)
+        : await finalizeBooking(sessionId, { origin: await originFromHeaders() });
     } catch (err) {
       console.error("[confirmed]", err);
     }

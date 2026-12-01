@@ -2,7 +2,7 @@
 // Without RESEND_API_KEY + BOOKING_EMAIL_FROM this quietly does nothing, and
 // Stripe's own receipt / payment notification emails still go out.
 
-import { CONTACT_EMAIL, RENTAL_TERMS } from "./config";
+import { CONTACT_EMAIL, PHONE, RENTAL_TERMS } from "./config";
 import { formatClock, formatDate, formatMoney, formatRange } from "./time";
 
 export function emailConfigured() {
@@ -46,29 +46,59 @@ function detailLines(b) {
 
 function customerEmail(kind, b) {
   const hi = `Aloha${b.customer.name ? ` ${b.customer.name.split(" ")[0]}` : ""},`;
+  if (kind === "requested") {
+    return {
+      subject: `Got your e-bike request for ${formatDate(b.start)}: we'll call to confirm`,
+      lines: [
+        hi, "", "Mahalo for choosing Oahu.BIKE! We've got your booking request:", "",
+        ...detailLines(b), "",
+        "What happens now:",
+        `• We'll call or text you from ${PHONE} to confirm${b.customer.phone ? ` (at ${b.customer.phone})` : ""}.`,
+        `• Your card is only authorized for ${formatMoney(b.amountTotal)}, not charged. You're charged when we confirm.`,
+        "• If we can't make that time work, we release the hold and you pay nothing.",
+        `• Want to confirm sooner? Call or text ${PHONE} with booking number ${b.ref}.`, "",
+        "Rental terms:", ...RENTAL_TERMS.map((t) => `• ${t}`), "",
+        "Talk soon!", "Oahu.BIKE",
+      ],
+    };
+  }
   if (kind === "confirmed") {
     return {
       subject: `You're booked! E-bike pickup ${formatDate(b.start)}`,
       lines: [
-        hi, "", "Mahalo for booking with Oahu.BIKE. Here are your details:", "",
+        hi, "", "Your Oahu.BIKE rental is confirmed and your card has been charged. Here are your details:", "",
         ...detailLines(b), "",
         "What's next:",
         `• Before pickup we'll text your lockbox code and the exact pickup pin${b.customer.phone ? ` to ${b.customer.phone}` : ""}.`,
         "• Your key, helmet and U-lock are in the lockbox.",
-        "• Need to change or cancel? Just reply to this email.", "",
+        `• Need to change or cancel? Call or text ${PHONE}, or reply to this email.`, "",
         "Rental terms:", ...RENTAL_TERMS.map((t) => `• ${t}`), "",
         "See you soon!", "Oahu.BIKE",
       ],
     };
   }
-  if (kind === "overbooked") {
+  if (kind === "declined" || kind === "expired") {
     return {
-      subject: "We couldn't confirm your e-bike booking — full refund issued",
+      subject: `We couldn't confirm your e-bike request for ${formatDate(b.start)}`,
       lines: [
         hi, "",
-        `We're so sorry — someone booked the last bikes for ${formatRange(b.start, b.end)} moments before your payment went through.`,
-        `We've refunded the full ${formatMoney(b.amountTotal)}. It should appear on your statement within 5–10 business days.`, "",
-        "Reply to this email and we'll gladly help you find another time.", "",
+        `We're sorry, we weren't able to confirm your request for ${formatRange(b.start, b.end)}.`,
+        `The hold on your card has been released and you were not charged. Some banks take a few days to drop the pending ${formatMoney(b.amountTotal)} from your statement.`, "",
+        `We'd love to find another time. Call or text ${PHONE}, or reply to this email.`, "",
+        "Oahu.BIKE",
+      ],
+    };
+  }
+  if (kind === "overbooked") {
+    return {
+      subject: "Those e-bikes were just taken: your card was not charged",
+      lines: [
+        hi, "",
+        `We're so sorry. Someone booked the last bikes for ${formatRange(b.start, b.end)} moments before your request came in.`,
+        b.amountRefunded > 0
+          ? `We've refunded the full ${formatMoney(b.amountTotal)}. It should appear on your statement within 5–10 business days.`
+          : "We've released the hold on your card, so you were not charged.", "",
+        `Call or text ${PHONE}, or reply to this email, and we'll gladly help you find another time.`, "",
         "Oahu.BIKE",
       ],
     };
@@ -79,7 +109,7 @@ function customerEmail(kind, b) {
       hi, "",
       `Your booking for ${formatRange(b.start, b.end)} has been cancelled and ${formatMoney(b.amountTotal)} refunded.`,
       "It should appear on your statement within 5–10 business days.", "",
-      "Questions? Just reply to this email.", "",
+      `Questions? Call or text ${PHONE}, or reply to this email.`, "",
       "Oahu.BIKE",
     ],
   };
@@ -87,9 +117,12 @@ function customerEmail(kind, b) {
 
 function ownerEmail(kind, b, origin) {
   const heading = {
-    confirmed: `New booking ${b.ref} — ${formatMoney(b.amountTotal)}`,
-    overbooked: `Auto-refunded ${b.ref} (overlapping booking)`,
-    cancelled: `Cancelled ${b.ref} — refunded ${formatMoney(b.amountTotal)}`,
+    requested: `NEW REQUEST ${b.ref}: call ${b.customer.name || "them"} to confirm (${formatMoney(b.amountTotal)})`,
+    confirmed: `Confirmed and charged ${b.ref}: ${formatMoney(b.amountTotal)}`,
+    declined: `Declined ${b.ref}: card hold released`,
+    expired: `Card hold expired on ${b.ref} (never confirmed)`,
+    overbooked: `Auto-released ${b.ref} (overlapping booking)`,
+    cancelled: `Cancelled ${b.ref}: refunded ${formatMoney(b.amountTotal)}`,
   }[kind];
   return {
     subject: `${heading} · ${formatDate(b.start)}`,
@@ -101,20 +134,32 @@ function ownerEmail(kind, b, origin) {
       `Email: ${b.customer.email || "—"}`,
       ...(b.notes ? [`Staying at: ${b.notes}`] : []),
       ...(b.partner ? [`Booked via partner page: ${b.partner}`] : []),
+      ...(kind === "requested"
+        ? ["", "They are NOT charged yet. Call or text them, then Confirm & charge (or Decline) in /admin."]
+        : []),
       ...(origin ? ["", `All bookings: ${origin}/admin`] : []),
     ],
   };
 }
 
-export async function sendBookingEmails(kind, booking, { origin } = {}) {
-  if (!emailConfigured()) return;
-  const owner = process.env.BOOKING_NOTIFY_EMAIL || CONTACT_EMAIL;
-  const jobs = [
-    send({ to: booking.customer.email, idempotencyKey: `${kind}-customer-${booking.id}`, ...customerEmail(kind, booking) }),
-    send({ to: owner, idempotencyKey: `${kind}-owner-${booking.id}`, ...ownerEmail(kind, booking, origin) }),
-  ];
+function settle(results) {
   // Email trouble must never break a booking, so log and move on.
-  for (const result of await Promise.allSettled(jobs)) {
+  for (const result of results) {
     if (result.status === "rejected") console.error("[booking email]", result.reason);
   }
+}
+
+export async function sendCustomerEmail(kind, booking) {
+  if (!emailConfigured()) return;
+  settle(await Promise.allSettled([
+    send({ to: booking.customer.email, idempotencyKey: `${kind}-customer-${booking.id}`, ...customerEmail(kind, booking) }),
+  ]));
+}
+
+export async function sendOwnerEmail(kind, booking, { origin } = {}) {
+  if (!emailConfigured()) return;
+  const owner = process.env.BOOKING_NOTIFY_EMAIL || CONTACT_EMAIL;
+  settle(await Promise.allSettled([
+    send({ to: owner, idempotencyKey: `${kind}-owner-${booking.id}`, ...ownerEmail(kind, booking, origin) }),
+  ]));
 }

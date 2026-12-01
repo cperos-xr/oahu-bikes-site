@@ -1,11 +1,14 @@
 "use client";
 
 import React from "react";
-import { AlertCircle, Check, Loader2, Lock, MapPin, Minus, Plus } from "lucide-react";
+import { AlertCircle, Check, Loader2, Lock, MapPin, Minus, Phone, Plus } from "lucide-react";
 import {
   CONTACT_EMAIL,
   FLEET_SIZE,
   MAX_ADVANCE_DAYS,
+  MIN_LEAD_HOURS,
+  PHONE,
+  PHONE_TEL,
   PICKUP_TIMES,
   RENTALS,
   RENTAL_ORDER,
@@ -172,12 +175,14 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
   const today = avail ? hawaiiDateStr(avail.now) : "";
   const fleetSize = avail?.fleetSize ?? FLEET_SIZE;
 
-  // Default to today, or tomorrow once today's pickups have passed.
+  // Default to the first day that still has a pickup outside the notice window.
   React.useEffect(() => {
     if (!avail || date) return;
-    const t = hawaiiDateStr(avail.now);
-    const anyLeftToday = PICKUP_TIMES.some((p) => !checkStartTime(hawaiiToMs(t, p), avail.now));
-    setDate(anyLeftToday ? t : addDays(t, 1));
+    let d = hawaiiDateStr(avail.now);
+    for (let i = 0; i < 7; i++, d = addDays(d, 1)) {
+      if (PICKUP_TIMES.some((p) => !checkStartTime(hawaiiToMs(d, p), avail.now))) break;
+    }
+    setDate(d);
   }, [avail, date]);
 
   const durationMs = rentalHours(rental, days) * HOUR_MS;
@@ -196,7 +201,9 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
 
   let slotMessage = null;
   if (avail && !date) slotMessage = "Choose a pickup date.";
-  else if (slots.length && slots.every((s) => s.closed)) slotMessage = "No pickups left on this date — please choose a later one.";
+  else if (slots.length && slots.every((s) => s.closed)) {
+    slotMessage = `Online bookings need ${MIN_LEAD_HOURS} hours' notice, so please choose a later date. For anything sooner, call or text ${PHONE}.`;
+  }
   else if (slots.length && slots.every((s) => s.closed || s.free < bikes)) {
     slotMessage = `Fully booked for ${bikes} bike${bikes === 1 ? "" : "s"} on this date. Try another date${bikes > 1 ? " or fewer bikes" : ""}.`;
   } else if (slot && !slot.closed && slot.free < bikes) {
@@ -272,6 +279,12 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
           </div>
         )}
       </Step>
+
+      <Notice>
+        We need <strong>{MIN_LEAD_HOURS} hours&rsquo; notice</strong> to charge the batteries and bring the bikes to your spot.
+        You&rsquo;re not charged until we call or text to confirm. Need bikes sooner? Call or text{" "}
+        <a className="whitespace-nowrap font-medium underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a>.
+      </Notice>
 
       <Step n={2} title="Pick a date & time">
         <label className="block text-sm font-medium text-slate-700">
@@ -417,11 +430,17 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
             </>
           ) : (
             <>
-              <Lock className="h-5 w-5" /> {priced ? `Reserve & pay ${formatMoney(priced.total)}` : "Reserve & pay"}
+              <Lock className="h-5 w-5" /> {priced ? `Request booking · ${formatMoney(priced.total)}` : "Request booking"}
             </>
           )}
         </button>
-        <p className="mt-2 text-center text-xs text-slate-500">Secure checkout by Stripe · Card, Apple Pay &amp; Google Pay</p>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          Your card is authorized now and charged only when we confirm by phone. Secure checkout by Stripe · Card, Apple Pay &amp; Google Pay
+        </p>
+        <p className="mt-3 flex items-center justify-center gap-1 text-center text-sm text-slate-600">
+          <Phone className="h-4 w-4" /> Prefer to talk first? Call or text{" "}
+          <a className="font-medium text-slate-900 underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a>
+        </p>
       </div>
     </div>
   );
