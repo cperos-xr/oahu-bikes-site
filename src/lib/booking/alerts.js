@@ -13,9 +13,10 @@
 //            NTFY_SERVER        optional, defaults to https://ntfy.sh
 //   Bark     BARK_KEY           iPhone alarm. Install the free Bark app and copy
 //                               the key from its URL (api.day.app/<key>/...).
-//                               New requests and reminders go out as critical
-//                               alerts, which sound even on silent and in Do
-//                               Not Disturb, and ring for 30 seconds.
+//                               New requests start as polite banners; if you
+//                               don't tap one, "alarm" alerts go out as critical
+//                               (through silent and Do Not Disturb, ringing for
+//                               30 seconds). Tapping any alert stops the alarm.
 //            BARK_SERVER        optional, defaults to https://api.day.app
 //   Discord  DISCORD_WEBHOOK_URL  posts to a channel (Hermes can watch it)
 //            DISCORD_MENTION      optional, e.g. <@123456789> to ping you
@@ -25,8 +26,9 @@
 
 import { formatClock, formatDate, formatMoney } from "./time";
 import { sendOwnerEmail } from "./email";
+import { ackUrl } from "./ack";
 
-const URGENT = new Set(["requested", "reminder"]);
+const URGENT = new Set(["requested", "reminder", "alarm"]);
 
 export function alertChannels() {
   return {
@@ -43,6 +45,7 @@ function headline(kind, b) {
   return {
     requested: `NEW BOOKING REQUEST: ${who}, ${what}, ${formatDate(b.start)}`,
     reminder: `STILL WAITING: ${who} needs a call (${what}, ${formatDate(b.start)})`,
+    alarm: `BOOKING NOT SEEN: ${who}, ${what}, ${formatDate(b.start)}. Tap to stop the alarm`,
     confirmed: `Confirmed and charged: ${b.ref}, ${formatMoney(b.amountTotal)}`,
     declined: `Declined: ${b.ref}, card hold released`,
     cancelled: `Cancelled: ${b.ref}, refunded ${formatMoney(b.amountTotal)}`,
@@ -64,7 +67,7 @@ function summary(b) {
 
 function nextStep(kind) {
   if (!URGENT.has(kind)) return null;
-  return "Call or text them, then Confirm & charge (or Decline) in /admin. They are NOT charged until you confirm.";
+  return "Tap to stop the alarm. Then call or text them and Confirm & charge (or Decline) in /admin. They are NOT charged until you confirm.";
 }
 
 async function postJson(url, body, headers = {}) {
@@ -119,9 +122,14 @@ async function sendBark(kind, b, origin) {
   const body = [...summary(b), ...(nextStep(kind) ? ["", nextStep(kind)] : [])].join("\n");
   const params = new URLSearchParams({
     group: "Oahu.BIKE",
-    ...(origin ? { url: `${origin}/admin` } : {}),
-    // Critical alerts play through silent mode and Focus; call=1 rings for 30s.
-    ...(urgent ? { level: "critical", volume: "10", sound: "alarm", call: "1" } : { level: "active" }),
+    // Tapping an urgent alert marks it seen (stops the alarm), then opens /admin.
+    url: urgent ? ackUrl(origin, b.id) : `${(origin || "https://www.oahu.bike").replace(/\/+$/, "")}/admin`,
+    // Polite first: time-sensitive banners follow the silent switch. Only an
+    // unseen request turns critical (plays through silent and Do Not
+    // Disturb; call=1 rings for 30s).
+    ...(kind === "alarm"
+      ? { level: "critical", volume: "10", sound: "alarm", call: "1" }
+      : { level: urgent ? "timeSensitive" : "active" }),
   });
   const url = `${server}/${encodeURIComponent(key)}/${encodeURIComponent(headline(kind, b))}/${encodeURIComponent(body)}?${params}`;
   const res = await fetch(url);
@@ -149,8 +157,11 @@ async function sendDiscord(kind, b, origin) {
 }
 
 export async function alertOwner(kind, booking, { origin } = {}) {
-  const jobs = [sendBark(kind, booking, origin), sendNtfy(kind, booking, origin), sendDiscord(kind, booking, origin)];
-  if (kind !== "reminder") jobs.push(sendOwnerEmail(kind, booking, { origin }));
+  const jobs = [sendBark(kind, booking, origin), sendNtfy(kind, booking, origin)];
+  // The repeating alarm is for your phone only; Discord and email would fill
+  // up with copies of it.
+  if (kind !== "alarm") jobs.push(sendDiscord(kind, booking, origin));
+  if (kind !== "reminder" && kind !== "alarm") jobs.push(sendOwnerEmail(kind, booking, { origin }));
   for (const result of await Promise.allSettled(jobs)) {
     if (result.status === "rejected") console.error(`[alert ${kind}]`, result.reason);
   }

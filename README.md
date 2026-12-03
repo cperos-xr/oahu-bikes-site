@@ -15,16 +15,26 @@ npm run dev                  # http://localhost:3000
 customer's card. You get an alert on every channel that's switched on (phone push via
 Bark or ntfy, Discord, email), call or text the customer, then press **Confirm & charge** or
 **Decline** in `/admin`. Declining releases the hold: no charge, no refund, no Stripe
-fee. Until you answer, a cron (`vercel.json`, every 5 minutes) re-alerts you every 15
-minutes between 7 AM and 9 PM Hawaii time. Stripe drops a card hold after 7 days, so
+fee. Alerts start polite and get louder until you tap one (a cron in `vercel.json` runs
+every 5 minutes; timings are in `config.js`):
+
+1. New request: a polite banner (sound or vibration, follows silent mode).
+2. About 5 minutes later: a second polite banner.
+3. About 10 minutes in, if you haven't tapped either: a critical alarm that rings through
+   silent mode and Do Not Disturb, repeated every 10 minutes, day or night.
+
+Tapping any alert opens a signed link (`/api/bookings/ack`) that turns the alarm off and
+opens `/admin`. After that you get a polite reminder every hour, 7 AM to 9 PM Hawaii time,
+until you confirm or decline. Stripe drops a card hold after 7 days, so
 confirm before then. The customer sees (808) 427-4040 everywhere for anything sooner
 than 24 hours.
 
 Alert setup (Vercel > Settings > Environment Variables, then redeploy):
 
 - **iPhone alarm (recommended):** install the free Bark app, allow Critical Alerts, and
-  set `BARK_KEY` to the key in its URL. New requests and reminders sound as critical
-  alerts (through silent mode and Do Not Disturb) and ring for 30 seconds. ntfy pushes
+  set `BARK_KEY` to the key in its URL. Polite alerts are time-sensitive banners; the
+  alarm is a critical alert (through silent mode and Do Not Disturb) that rings for 30
+  seconds. ntfy pushes
   never reached our iPhone, so Bark is the one to rely on there.
 - **Phone alarm (Android):** install the ntfy app, subscribe to a long random topic name, and set
   `NTFY_TOPIC` to it. New requests arrive at max priority. In the app, give that topic

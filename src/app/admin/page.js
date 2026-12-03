@@ -265,6 +265,12 @@ export default async function AdminPage({ searchParams }) {
       </div>
       <SetupStatus />
 
+      {sp.seen && (
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Alarm off for {sp.seen}. Call or text them, then Confirm &amp; charge or Decline below. You&rsquo;ll get a
+          polite reminder every hour (7 AM to 9 PM) until you do.
+        </p>
+      )}
       {sp.confirmed && (
         <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           {sp.confirmed} is confirmed. Their card was charged and they got a confirmation email.

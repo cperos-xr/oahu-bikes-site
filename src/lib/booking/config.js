@@ -61,10 +61,19 @@ export const HOLD_MINUTES = 30;
 // Online bookings are requests. Checkout only authorizes the card; the
 // customer is charged when you confirm in /admin after talking to them, and
 // declining releases the hold (no charge, no refund, no Stripe fee).
-// Until you act, your phone is re-alerted this often...
-export const REMIND_EVERY_MINUTES = 15;
-// ...but only between these Hawaii-time hours (24h clock). The first alert
-// for a new request always goes out, day or night.
+// New requests start polite and get louder until you tap an alert:
+//   0 min      polite banner (sound or vibration, follows silent mode)
+//   +5 min     a second polite banner
+//   +10 min    critical alarm (rings through silent and Do Not Disturb),
+//              repeated every ALARM_EVERY_MINUTES until you tap an alert
+// Day or night: a booking is worth waking up for. Tapping any alert stops the
+// alarm; after that you get a polite reminder every ACKED_REMIND_MINUTES
+// during REMIND_HOURS until you confirm or decline.
+export const POLITE_REPEAT_MINUTES = 5;
+export const ALARM_AFTER_MINUTES = 5; // after the second polite banner
+export const ALARM_EVERY_MINUTES = 10;
+export const ACKED_REMIND_MINUTES = 60;
+// Hawaii-time hours (24h clock) for the polite reminders once you've seen it.
 export const REMIND_HOURS = { from: 7, to: 21 };
 
 // Public pickup spots are always offered. Partner spots only show up when

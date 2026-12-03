@@ -13,7 +13,18 @@
 // /admin or the Stripe dashboard) frees its bikes.
 
 import Stripe from "stripe";
-import { HOLD_MINUTES, MAX_ADVANCE_DAYS, PHONE, REMIND_EVERY_MINUTES, REMIND_HOURS, RENTALS, getLocation } from "./config";
+import {
+  ACKED_REMIND_MINUTES,
+  ALARM_AFTER_MINUTES,
+  ALARM_EVERY_MINUTES,
+  HOLD_MINUTES,
+  MAX_ADVANCE_DAYS,
+  PHONE,
+  POLITE_REPEAT_MINUTES,
+  REMIND_HOURS,
+  RENTALS,
+  getLocation,
+} from "./config";
 import { bikesAvailable, blackoutIntervals, buildQuote, occupancy } from "./availability";
 import { formatRange } from "./time";
 import { sendCustomerEmail } from "./email";
@@ -89,6 +100,10 @@ function toBooking(session, now = Date.now()) {
     createdAt: session.created * 1000,
     paidAt: charge ? charge.created * 1000 : null,
     remindedAt: Number(pi?.metadata?.reminded_at) || null,
+    // How far the alert escalation has got (1 = first polite alert sent) and
+    // when you tapped an alert to say you'd seen it.
+    alertStep: Number(pi?.metadata?.alert_step) || 1,
+    ackedAt: Number(pi?.metadata?.acked_at) || null,
     paymentIntentId: pi?.id || (typeof session.payment_intent === "string" ? session.payment_intent : null),
     livemode: session.livemode,
   };
@@ -260,7 +275,7 @@ export async function finalizeBooking(sessionId, { origin, now = Date.now() } = 
     // reminded_at starts the reminder clock now, not at checkout, so a
     // request announced late by the sweep isn't re-alerted a minute later.
     await stripe.paymentIntents.update(booking.paymentIntentId, {
-      metadata: { booking_state: state, reminded_at: String(now) },
+      metadata: { booking_state: state, reminded_at: String(now), alert_step: "1" },
     });
     booking.state = state;
     await Promise.all([sendCustomerEmail(state, booking), alertOwner(state, booking, { origin })]);
@@ -283,6 +298,23 @@ export async function finalizeBooking(sessionId, { origin, now = Date.now() } = 
     Object.assign(booking, { status: "refunded", state: "overbooked", amountRefunded: booking.amountTotal });
   }
   await Promise.all([sendCustomerEmail("overbooked", booking), alertOwner("overbooked", booking, { origin })]);
+  return booking;
+}
+
+// Tapping an alert: you've seen the request, so stop the alarm escalation.
+// Confirming or declining still happens in /admin.
+export async function acknowledgeBooking(sessionId, { now = Date.now() } = {}) {
+  const stripe = requireStripe();
+  const booking = await getBooking(sessionId);
+  if (!booking) return null;
+  if (booking.status === "requested" && !booking.ackedAt) {
+    // reminded_at restarts the clock so the first polite reminder comes an
+    // hour after you tapped, not straight away.
+    await stripe.paymentIntents.update(booking.paymentIntentId, {
+      metadata: { acked_at: String(now), reminded_at: String(now) },
+    });
+    Object.assign(booking, { ackedAt: now, remindedAt: now });
+  }
   return booking;
 }
 
@@ -351,26 +383,44 @@ function hawaiiHour(ms) {
 // as you like: each step records what it did in Stripe, so nothing repeats
 // early.
 //   - a request the webhook never announced gets announced now
-//   - a request you haven't answered re-alerts you every REMIND_EVERY_MINUTES
-//     (only during REMIND_HOURS, Hawaii time)
+//   - a request you haven't seen escalates: a second polite alert, then a
+//     critical alarm repeated until you tap one (see config.js)
+//   - a request you've seen but not answered gets a polite reminder every
+//     ACKED_REMIND_MINUTES during REMIND_HOURS, Hawaii time
 //   - a card hold that expired unanswered (Stripe drops them after 7 days)
 //     tells you and the customer
 export async function sweepBookings({ origin, now = Date.now() } = {}) {
   const stripe = requireStripe();
   const hour = hawaiiHour(now);
   const awake = hour >= REMIND_HOURS.from && hour < REMIND_HOURS.to;
-  const done = { announced: [], reminded: [], expired: [] };
+  const done = { announced: [], reminded: [], alarmed: [], expired: [] };
+  // The cron runs every 5 minutes and never lands exactly on time, so allow
+  // a minute of slack or every step would slip a whole run.
+  const due = (since, minutes) => now - since >= (minutes - 1) * 60 * 1000;
 
   for (const b of await listBookings()) {
     if (b.status === "requested" && !b.state) {
       await finalizeBooking(b.id, { origin, now });
       done.announced.push(b.ref);
-    } else if (b.status === "requested" && b.state === "requested" && awake && b.end > now) {
+    } else if (b.status === "requested" && b.state === "requested" && b.end > now) {
       const last = b.remindedAt || b.paidAt || b.createdAt;
-      if (now - last < REMIND_EVERY_MINUTES * 60 * 1000) continue;
-      await stripe.paymentIntents.update(b.paymentIntentId, { metadata: { reminded_at: String(now) } });
-      await alertOwner("reminder", b, { origin });
-      done.reminded.push(b.ref);
+      let kind = null;
+      let step = b.alertStep;
+      if (b.ackedAt) {
+        if (awake && due(last, ACKED_REMIND_MINUTES)) kind = "reminder";
+      } else if (step <= 1) {
+        if (due(last, POLITE_REPEAT_MINUTES)) [kind, step] = ["reminder", 2];
+      } else if (step === 2) {
+        if (due(last, ALARM_AFTER_MINUTES)) [kind, step] = ["alarm", 3];
+      } else if (due(last, ALARM_EVERY_MINUTES)) {
+        [kind, step] = ["alarm", step + 1];
+      }
+      if (!kind) continue;
+      await stripe.paymentIntents.update(b.paymentIntentId, {
+        metadata: { reminded_at: String(now), alert_step: String(step) },
+      });
+      await alertOwner(kind, b, { origin });
+      done[kind === "alarm" ? "alarmed" : "reminded"].push(b.ref);
     } else if (b.status === "released" && b.state === "requested") {
       await stripe.paymentIntents.update(b.paymentIntentId, { metadata: { booking_state: "expired" } });
       b.state = "expired";
