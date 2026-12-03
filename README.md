@@ -13,7 +13,7 @@ npm run dev                  # http://localhost:3000
 
 **Bookings are requests, with 24 hours' notice.** Checkout only *authorizes* the
 customer's card. You get an alert on every channel that's switched on (phone push via
-ntfy, Discord, email), call or text the customer, then press **Confirm & charge** or
+Bark or ntfy, Discord, email), call or text the customer, then press **Confirm & charge** or
 **Decline** in `/admin`. Declining releases the hold: no charge, no refund, no Stripe
 fee. Until you answer, a cron (`vercel.json`, every 5 minutes) re-alerts you every 15
 minutes between 7 AM and 9 PM Hawaii time. Stripe drops a card hold after 7 days, so
@@ -22,7 +22,11 @@ than 24 hours.
 
 Alert setup (Vercel > Settings > Environment Variables, then redeploy):
 
-- **Phone alarm:** install the ntfy app, subscribe to a long random topic name, and set
+- **iPhone alarm (recommended):** install the free Bark app, allow Critical Alerts, and
+  set `BARK_KEY` to the key in its URL. New requests and reminders sound as critical
+  alerts (through silent mode and Do Not Disturb) and ring for 30 seconds. ntfy pushes
+  never reached our iPhone, so Bark is the one to rely on there.
+- **Phone alarm (Android):** install the ntfy app, subscribe to a long random topic name, and set
   `NTFY_TOPIC` to it. New requests arrive at max priority. In the app, give that topic
   a loud custom sound. To have ntfy *phone* you as well, set `NTFY_TOKEN` and
   `NTFY_CALL=yes` (paid ntfy.sh plan, verified number).

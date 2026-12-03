@@ -11,6 +11,12 @@
 //                               you and read the alert out loud. Needs a paid
 //                               ntfy.sh plan and a verified number.
 //            NTFY_SERVER        optional, defaults to https://ntfy.sh
+//   Bark     BARK_KEY           iPhone alarm. Install the free Bark app and copy
+//                               the key from its URL (api.day.app/<key>/...).
+//                               New requests and reminders go out as critical
+//                               alerts, which sound even on silent and in Do
+//                               Not Disturb, and ring for 30 seconds.
+//            BARK_SERVER        optional, defaults to https://api.day.app
 //   Discord  DISCORD_WEBHOOK_URL  posts to a channel (Hermes can watch it)
 //            DISCORD_MENTION      optional, e.g. <@123456789> to ping you
 //   Email    RESEND_API_KEY + BOOKING_EMAIL_FROM (see email.js)
@@ -25,6 +31,7 @@ const URGENT = new Set(["requested", "reminder"]);
 export function alertChannels() {
   return {
     ntfy: Boolean(process.env.NTFY_TOPIC),
+    bark: Boolean(barkKey()),
     call: Boolean(process.env.NTFY_TOPIC && process.env.NTFY_CALL && process.env.NTFY_TOKEN),
     discord: Boolean(process.env.DISCORD_WEBHOOK_URL),
   };
@@ -97,6 +104,30 @@ async function sendNtfy(kind, b, origin) {
   );
 }
 
+// Accepts the bare key or the whole URL the Bark app shows.
+function barkKey() {
+  const raw = (process.env.BARK_KEY || "").trim();
+  const m = raw.match(/^https?:\/\/[^/]+\/([^/?#]+)/);
+  return m ? m[1] : raw;
+}
+
+async function sendBark(kind, b, origin) {
+  const key = barkKey();
+  if (!key) return;
+  const urgent = URGENT.has(kind);
+  const server = (process.env.BARK_SERVER || "https://api.day.app").replace(/\/+$/, "");
+  const body = [...summary(b), ...(nextStep(kind) ? ["", nextStep(kind)] : [])].join("\n");
+  const params = new URLSearchParams({
+    group: "Oahu.BIKE",
+    ...(origin ? { url: `${origin}/admin` } : {}),
+    // Critical alerts play through silent mode and Focus; call=1 rings for 30s.
+    ...(urgent ? { level: "critical", volume: "10", sound: "alarm", call: "1" } : { level: "active" }),
+  });
+  const url = `${server}/${encodeURIComponent(key)}/${encodeURIComponent(headline(kind, b))}/${encodeURIComponent(body)}?${params}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`bark ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
 async function sendDiscord(kind, b, origin) {
   const url = process.env.DISCORD_WEBHOOK_URL;
   if (!url) return;
@@ -118,7 +149,7 @@ async function sendDiscord(kind, b, origin) {
 }
 
 export async function alertOwner(kind, booking, { origin } = {}) {
-  const jobs = [sendNtfy(kind, booking, origin), sendDiscord(kind, booking, origin)];
+  const jobs = [sendBark(kind, booking, origin), sendNtfy(kind, booking, origin), sendDiscord(kind, booking, origin)];
   if (kind !== "reminder") jobs.push(sendOwnerEmail(kind, booking, { origin }));
   for (const result of await Promise.allSettled(jobs)) {
     if (result.status === "rejected") console.error(`[alert ${kind}]`, result.reason);

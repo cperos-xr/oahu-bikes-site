@@ -151,6 +151,7 @@ function SetupStatus() {
   const items = [
     [`Stripe: ${live ? "LIVE mode" : "test mode"}`, true],
     ["Webhook secret", Boolean(process.env.STRIPE_WEBHOOK_SECRET)],
+    ["iPhone alarm (Bark)", alerts.bark],
     ["Phone alerts (ntfy)", alerts.ntfy],
     ["Discord alerts", alerts.discord],
     ["Booking emails", emailConfigured()],
