@@ -115,6 +115,7 @@ function BookingItem({ b }) {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-sm">
         <span className="text-slate-500">
           {b.ref} · {formatMoney(b.amountTotal)}
+          {b.amountDiscount > 0 ? ` (guest code, ${formatMoney(b.amountDiscount)} off)` : ""}
           {b.amountRefunded > 0 && ` · refunded ${formatMoney(b.amountRefunded)}`}
         </span>
         <div className="flex items-center gap-4">

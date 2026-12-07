@@ -95,6 +95,7 @@ function toBooking(session, now = Date.now()) {
     partner: m.partner || null,
     clientId: m.client_id || null,
     amountTotal: session.amount_total ?? 0,
+    amountDiscount: session.total_details?.amount_discount ?? 0,
     amountRefunded: charge?.amount_refunded ?? 0,
     customer: {
       name: session.customer_details?.name || "",
@@ -228,6 +229,8 @@ export async function createCheckout(input, origin) {
       },
     ],
     metadata,
+    // Hotel guest codes (PARKSHORE10...), made from SamServer through /api/partner-codes.
+    allow_promotion_codes: true,
     payment_intent_data: {
       // Authorize only. You capture (charge) it from /admin once you've
       // talked to the customer, or cancel it to release the hold. A hotel
