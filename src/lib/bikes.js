@@ -2,12 +2,13 @@
 // In production, replace with a DB or API call.
 
 const BIKES = [
-  { id: "1", status: "available", hotelSlug: "surfjack", model: "RadExpand 5", locationName: "Surfjack Lobby Rack" },
-  { id: "2", status: "rented", hotelSlug: "surfjack", model: "RadExpand 5", locationName: "Surfjack Lobby Rack" },
-  { id: "3", status: "available", hotelSlug: "whitesands", model: "RadExpand 5", locationName: "White Sands Front Desk" },
-  { id: "4", status: "rented", hotelSlug: "whitesands", model: "RadExpand 5", locationName: "White Sands Front Desk" },
-  { id: "5", status: "available", hotelSlug: "monarch", model: "RadExpand 5", locationName: "Monarch Valet Area" },
-  { id: "6", status: "rented", hotelSlug: "monarch", model: "RadExpand 5", locationName: "Monarch Valet Area" },
+  // No hotel partners yet (2026-12-07): set hotelSlug once a hotel keeps bikes on site.
+  { id: "1", status: "available", hotelSlug: null, model: "RadExpand 5", locationName: "McCully Recreation Center" },
+  { id: "2", status: "rented", hotelSlug: null, model: "RadExpand 5", locationName: "McCully Recreation Center" },
+  { id: "3", status: "available", hotelSlug: null, model: "RadExpand 5", locationName: "Magic Island" },
+  { id: "4", status: "rented", hotelSlug: null, model: "RadExpand 5", locationName: "Hau Tree / Kaimana Beach" },
+  { id: "5", status: "available", hotelSlug: null, model: "RadExpand 5", locationName: "San Souci" },
+  { id: "6", status: "rented", hotelSlug: null, model: "RadExpand 5", locationName: "Magic Island" },
 ];
 
 export function getBikeById(id) {

@@ -99,9 +99,9 @@ export const LOCATIONS = [
   { id: "magic-island", name: "Magic Island", address: "Ala Moana Blvd Park, Honolulu, HI 96814" },
   { id: "kaimana", name: "Hau Tree / Kaimana Beach", address: "2777 Kalākaua Ave, Honolulu, HI 96815" },
   { id: "san-souci", name: "San Souci", address: "Kalākaua Ave & Monsarrat Ave, Honolulu, HI 96815" },
-  { id: "surfjack", name: "Surfjack Hotel & Swim Club", address: "412 Lewers St, Honolulu, HI 96815", partner: true },
-  { id: "whitesands", name: "White Sands Hotel", address: "2426 Kuhio Ave, Honolulu, HI 96815", partner: true },
-  { id: "monarch", name: "The Monarch Hotel", address: "444 Niu St, Honolulu, HI 96815", partner: true },
+  // No hotel partners yet (owner, 2026-12-07). When one signs, add it here, e.g.
+  // { id: "surfjack", name: "Surfjack Hotel & Swim Club", address: "412 Lewers St, Honolulu, HI 96815", partner: true, onSite: 2 },
+  // and its page at /hotels/<id> starts offering its own pickup spot.
 ];
 
 // Days when fewer (or no) bikes can be booked — maintenance, holidays,

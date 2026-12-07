@@ -170,7 +170,7 @@ export default function OahuBikeLanding() {
             </h1>
             <p className="mt-4 text-slate-600 text-lg">
               Reserve online a day ahead, get a lockbox code by text, and ride at your own pace. 
-              Stay at a partner hotel? Pick up your bike right on‑site.
+              Run a hotel? Ask us about keeping bikes on site for your guests.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Button asChild size="lg" className={`${T.cta} rounded-2xl`}>

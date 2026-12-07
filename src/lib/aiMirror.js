@@ -51,17 +51,20 @@ export function llmsTxt() {
       `- [Book an e-bike](${SITE}/book): choose a rental, date, time, number of bikes and pickup spot. Bookings need ${MIN_LEAD_HOURS} hours' notice; for anything sooner, call or text ${PHONE}.`,
       `- [Site details in markdown](${SITE}/index.md): rentals and prices, pickup spots, how booking works, rental terms`,
     ].join("\n"),
-    [
-      "## Partner hotels",
-      "",
-      ...hotels.map(
-        (h) =>
-          `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}): bikes kept on-site at ${h.address}` +
-          (onSiteBikes(h) ? "; no notice needed, book for right now and get the key at the front desk or valet" : "")
-      ),
-    ].join("\n"),
+    hotels.length > 0 &&
+      [
+        "## Partner hotels",
+        "",
+        ...hotels.map(
+          (h) =>
+            `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}): bikes kept on-site at ${h.address}` +
+            (onSiteBikes(h) ? "; no notice needed, book for right now and get the key at the front desk or valet" : "")
+        ),
+      ].join("\n"),
     ["## Contact", "", `- Phone (call or text): ${PHONE}`, `- Email: ${CONTACT_EMAIL}`].join("\n"),
-  ].join("\n\n") + "\n";
+  ]
+    .filter(Boolean)
+    .join("\n\n") + "\n";
 }
 
 export function indexMd() {
@@ -84,20 +87,26 @@ export function indexMd() {
       `Need bikes sooner than ${MIN_LEAD_HOURS} hours from now? Call or text ${PHONE} and we'll see what we can do.`,
     ].join("\n"),
     ["## Pickup spots", "", ...publicSpots.map((l) => `- ${l.name}, ${l.address}`), "", "The exact pin is texted with your lockbox code."].join("\n"),
+    hotels.length > 0 &&
+      [
+        "## Partner hotels",
+        "",
+        "Guests of these hotels can pick up and return at the hotel. Book from the hotel's page to see its pickup spot.",
+        "",
+        ...hotels.map(
+          (h) =>
+            `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}), ${h.address}` +
+            (onSiteBikes(h) ? " (bikes kept charged on site: book for right now, pay online, get the key at the desk)" : "")
+        ),
+      ].join("\n"),
     [
-      "## Partner hotels",
+      "## For hotels",
       "",
-      "Guests of these hotels can pick up and return at the hotel. Book from the hotel's page to see its pickup spot.",
-      "",
-      ...hotels.map(
-        (h) =>
-          `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}), ${h.address}` +
-          (onSiteBikes(h) ? " (bikes kept charged on site: book for right now, pay online, get the key at the desk)" : "")
-      ),
-      "",
-      `Hotels interested in hosting bikes for a share of each booking can email ${CONTACT_EMAIL}.`,
+      `Hotels can keep a few bikes on site for guests to rent, charged and ready at the front desk or valet, and get a share of each booking. Email ${CONTACT_EMAIL} or call ${PHONE}.`,
     ].join("\n"),
     ["## Rental terms", "", ...RENTAL_TERMS.map((t) => `- ${t}`)].join("\n"),
     ["## Contact", "", `- Phone (call or text): ${PHONE}`, `- Email: ${CONTACT_EMAIL}`, `- Book: ${SITE}/book`].join("\n"),
-  ].join("\n\n") + "\n";
+  ]
+    .filter(Boolean)
+    .join("\n\n") + "\n";
 }

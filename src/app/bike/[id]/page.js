@@ -19,11 +19,11 @@ import Link from "next/link";
 
 // Mock availability data - replace with API call in production
 const BIKE_AVAILABILITY = {
-  1: { available: true, name: "E-Bike #1", location: "Surfjack Hotel", hotel: "surfjack", isHotelLocation: true },
+  1: { available: true, name: "E-Bike #1", location: "McCully Recreation Center", hotel: null, isHotelLocation: false },
   2: { available: true, name: "E-Bike #2", location: "McCully Recreation Center", hotel: null, isHotelLocation: false },
-  3: { available: false, name: "E-Bike #3", location: "Monarch Hotel", hotel: "monarch", isHotelLocation: true, returnDate: "Oct 15, 2025" },
-  4: { available: true, name: "E-Bike #4", location: "Surfjack Hotel", hotel: "surfjack", isHotelLocation: true },
-  5: { available: true, name: "E-Bike #5", location: "White Sands Hotel", hotel: "whitesands", isHotelLocation: true },
+  3: { available: false, name: "E-Bike #3", location: "Magic Island", hotel: null, isHotelLocation: false, returnDate: "Oct 15, 2025" },
+  4: { available: true, name: "E-Bike #4", location: "Hau Tree / Kaimana Beach", hotel: null, isHotelLocation: false },
+  5: { available: true, name: "E-Bike #5", location: "San Souci", hotel: null, isHotelLocation: false },
   6: { available: true, name: "E-Bike #6", location: "Ala Moana Beach Park", hotel: null, isHotelLocation: false },
 };
 
