@@ -69,8 +69,16 @@ function customerEmail(kind, b) {
         hi, "", "Your Oahu.BIKE rental is confirmed and your card has been charged. Here are your details:", "",
         ...detailLines(b), "",
         "What's next:",
-        `• Before pickup we'll text your lockbox code and the exact pickup pin${b.customer.phone ? ` to ${b.customer.phone}` : ""}.`,
-        "• Your key, helmet and U-lock are in the lockbox.",
+        ...(b.onSite
+          ? [
+              `• Go to the ${b.locationName} front desk or valet and show booking number ${b.ref}. They'll hand you the key.`,
+              "• The bikes are charged and ready, with a helmet and U-lock.",
+              "• When you're done, bring the bike back to the hotel and return the key to the desk.",
+            ]
+          : [
+              `• Before pickup we'll text your lockbox code and the exact pickup pin${b.customer.phone ? ` to ${b.customer.phone}` : ""}.`,
+              "• Your key, helmet and U-lock are in the lockbox.",
+            ]),
         `• Need to change or cancel? Call or text ${PHONE}, or reply to this email.`, "",
         "Rental terms:", ...RENTAL_TERMS.map((t) => `• ${t}`), "",
         "See you soon!", "Oahu.BIKE",

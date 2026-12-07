@@ -8,7 +8,8 @@ export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "info@oahu
 export const PHONE = "(808) 427-4040";
 export const PHONE_TEL = "+18084274040";
 
-// Total bikes that can be out at the same time.
+// Total bikes that can be out at the same time, including any kept at a
+// hotel (see `onSite` on LOCATIONS below).
 export const FLEET_SIZE = 6;
 
 // Prices are in cents, per bike.
@@ -53,6 +54,18 @@ export const PICKUP_TIMES = [
 export const MIN_LEAD_HOURS = 24;
 // How far into the future customers can book.
 export const MAX_ADVANCE_DAYS = 180;
+
+// Hotels that keep bikes on site (a location with `onSite`): the hotel keeps
+// the batteries charged and hands out the key at the desk or valet, so there's
+// no notice needed, the card is charged at checkout, and the guest just picks
+// up the key. Pickups run every 15 minutes during these hours.
+export const ON_SITE_PICKUP_TIMES = Array.from({ length: 49 }, (_, i) => {
+  const minutes = 7 * 60 + i * 15; // 7:00 AM to 7:00 PM
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+});
+// A guest standing at the desk can book the slot that started up to this many
+// minutes ago, so "right now" is always bookable.
+export const ON_SITE_LATE_START_MINUTES = 10;
 // Gap kept after every rental for charging / moving bikes.
 export const TURNAROUND_MINUTES = 60;
 // How long an unpaid checkout holds its bikes (Stripe's minimum is 30).
@@ -78,6 +91,9 @@ export const REMIND_HOURS = { from: 7, to: 21 };
 
 // Public pickup spots are always offered. Partner spots only show up when
 // booking from that partner's page (e.g. /hotels/surfjack).
+// `onSite: N` = the hotel keeps N bikes there, charged, with the key at the
+// desk or valet. Those N bikes are booked only at that hotel and come out of
+// FLEET_SIZE for the public spots. Leave it off for a hotel we deliver to.
 export const LOCATIONS = [
   { id: "mccully", name: "McCully Recreation Center", address: "831 Pumehana St, Honolulu, HI 96826" },
   { id: "magic-island", name: "Magic Island", address: "Ala Moana Blvd Park, Honolulu, HI 96814" },
@@ -98,6 +114,7 @@ export const BLACKOUTS = [];
 export const RENTAL_TERMS = [
   `Online bookings are requests: your card is authorized, not charged, until we call or text you from ${PHONE} to confirm. If we can't confirm, the hold is released and you pay nothing.`,
   `Bookings need 24 hours' notice. For anything sooner, call or text ${PHONE}.`,
+  "At a hotel that keeps bikes on site, you can book for right now: you're charged when you book, and you pick up the key at the front desk or valet.",
   `Free cancellation up to 24 hours before pickup. Call, text or email us and we'll refund you in full.`,
   "Riders must be 18 or older. Helmets are provided; please wear them.",
   "Always lock the bike with the included U-lock. You're responsible for the bike while it's with you.",
@@ -113,4 +130,47 @@ export function locationsFor(partner) {
 
 export function getLocation(id) {
   return LOCATIONS.find((l) => l.id === id);
+}
+
+// How many bikes a hotel keeps on site (0 = none; we deliver there).
+export function onSiteBikes(location) {
+  const n = Number(location?.onSite);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+// Which bikes a booking at this spot uses: the hotel's own on-site bikes, or
+// the delivered fleet ("fleet") shared by every other spot.
+export function poolFor(locationId) {
+  const loc = getLocation(locationId);
+  return onSiteBikes(loc) ? loc.id : "fleet";
+}
+
+export function poolSize(pool) {
+  if (pool !== "fleet") return onSiteBikes(getLocation(pool));
+  const kept = LOCATIONS.reduce((sum, l) => sum + onSiteBikes(l), 0);
+  return Math.max(0, FLEET_SIZE - kept);
+}
+
+export function pickupTimesFor(location) {
+  return onSiteBikes(location) ? ON_SITE_PICKUP_TIMES : PICKUP_TIMES;
+}
+
+// The "how it works" steps on a hotel's page.
+export function hotelSteps(onSite) {
+  if (onSite) {
+    return [
+      { step: 1, title: "Book Online", desc: "Scan the QR code at the desk or book here. Pick any time, even right now, and pay online" },
+      { step: 2, title: "Get Your Key", desc: "Show your booking number at the front desk or valet and they'll hand you the key" },
+      { step: 3, title: "Grab Your Bike", desc: "The bikes are charged and ready, with a helmet and U-lock" },
+      { step: 4, title: "Ride", desc: "Explore at your own pace. Lock the bike with the U-lock whenever you stop" },
+      { step: 5, title: "Return", desc: "Bring the bike back to the hotel and return the key to the desk" },
+    ];
+  }
+  return [
+    { step: 1, title: "Request Online", desc: "Request your bike at least 24 hours ahead. We call or text to confirm before you're charged" },
+    { step: 2, title: "Get Your Code", desc: "Receive lockbox code via text 1 hour before pickup" },
+    { step: 3, title: "Locate the Bikes", desc: "Find the bike rack at the specified hotel location" },
+    { step: 4, title: "Unlock & Go", desc: "Use your code to open lockbox, grab key, helmet & U-lock" },
+    { step: 5, title: "Secure Return", desc: "Lock bike back in designated spot, return key to lockbox" },
+  ];
 }

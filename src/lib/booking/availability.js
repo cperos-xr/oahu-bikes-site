@@ -3,14 +3,17 @@
 
 import {
   BLACKOUTS,
-  FLEET_SIZE,
   MAX_ADVANCE_DAYS,
   MIN_LEAD_HOURS,
+  ON_SITE_LATE_START_MINUTES,
   PHONE,
-  PICKUP_TIMES,
   RENTALS,
   TURNAROUND_MINUTES,
   locationsFor,
+  onSiteBikes,
+  pickupTimesFor,
+  poolFor,
+  poolSize,
 } from "./config";
 import { addDays, hawaiiDateStr, hawaiiToMs } from "./time";
 
@@ -22,12 +25,16 @@ export function buildQuote({ rental, date, time, days, bikes, location, partner 
   const r = RENTALS[rental];
   if (!r) return { error: "Please choose a rental type." };
 
-  const start = PICKUP_TIMES.includes(time) ? hawaiiToMs(date, time) : null;
+  const loc = locationsFor(partner).find((l) => l.id === location);
+  if (!loc) return { error: "Please choose a pickup spot." };
+
+  const start = pickupTimesFor(loc).includes(time) ? hawaiiToMs(date, time) : null;
   if (start == null) return { error: "Please choose a pickup date and time." };
 
+  const maxBikes = poolSize(poolFor(loc.id));
   const bikeCount = Number(bikes);
-  if (!Number.isInteger(bikeCount) || bikeCount < 1 || bikeCount > FLEET_SIZE) {
-    return { error: `You can book between 1 and ${FLEET_SIZE} bikes.` };
+  if (!Number.isInteger(bikeCount) || bikeCount < 1 || bikeCount > maxBikes) {
+    return { error: `You can book between 1 and ${maxBikes} bikes.` };
   }
 
   let dayCount = 1;
@@ -40,10 +47,7 @@ export function buildQuote({ rental, date, time, days, bikes, location, partner 
     pricePerBike = r.pricePerBikePerDay * dayCount;
   }
 
-  const loc = locationsFor(partner).find((l) => l.id === location);
-  if (!loc) return { error: "Please choose a pickup spot." };
-
-  const tooSoon = checkStartTime(start, now);
+  const tooSoon = checkStartTime(start, now, loc);
   if (tooSoon) return { error: tooSoon };
 
   return {
@@ -64,8 +68,12 @@ export function rentalHours(rental, days) {
 }
 
 // Returns an error message if a pickup time is outside the booking window.
-export function checkStartTime(start, now = Date.now()) {
-  if (start < now + MIN_LEAD_HOURS * HOUR_MS) {
+// A hotel that keeps bikes on site needs no notice; everywhere else we need
+// MIN_LEAD_HOURS to charge the bikes and bring them over.
+export function checkStartTime(start, now = Date.now(), location = null) {
+  if (onSiteBikes(location)) {
+    if (start < now - ON_SITE_LATE_START_MINUTES * 60 * 1000) return "That pickup time has passed. Please pick a later one.";
+  } else if (start < now + MIN_LEAD_HOURS * HOUR_MS) {
     return `Online bookings need ${MIN_LEAD_HOURS} hours' notice. For anything sooner, call or text ${PHONE}.`;
   }
   const lastDay = addDays(hawaiiDateStr(now), MAX_ADVANCE_DAYS);
@@ -80,11 +88,13 @@ export function occupancy(start, end) {
   return { start, end: end + TURNAROUND_MINUTES * 60 * 1000 };
 }
 
+// Blackouts take bikes out of the delivered fleet (not a hotel's on-site bikes).
 export function blackoutIntervals() {
   return BLACKOUTS.map((b) => ({
     start: hawaiiToMs(b.start),
     end: hawaiiToMs(addDays(b.end, 1)),
-    bikes: b.bikes ?? FLEET_SIZE,
+    bikes: b.bikes ?? poolSize("fleet"),
+    pool: "fleet",
   })).filter((b) => b.start != null && b.end != null);
 }
 
@@ -109,7 +119,10 @@ export function peakBikesInUse(intervals, start, end) {
   return peak;
 }
 
-export function bikesAvailable(intervals, start, end, fleetSize = FLEET_SIZE) {
+// Free bikes in one pool ("fleet", or a hotel's id for its on-site bikes).
+// Intervals without a pool belong to the fleet.
+export function bikesAvailable(intervals, start, end, pool = "fleet") {
   const window = occupancy(start, end);
-  return Math.max(0, fleetSize - peakBikesInUse(intervals, window.start, window.end));
+  const mine = intervals.filter((i) => (i.pool || "fleet") === pool);
+  return Math.max(0, poolSize(pool) - peakBikesInUse(mine, window.start, window.end));
 }

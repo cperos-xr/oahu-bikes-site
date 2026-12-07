@@ -12,6 +12,7 @@ import {
   RENTALS,
   RENTAL_ORDER,
   RENTAL_TERMS,
+  onSiteBikes,
 } from "./booking/config";
 import { formatMoney } from "./booking/time";
 
@@ -53,7 +54,11 @@ export function llmsTxt() {
     [
       "## Partner hotels",
       "",
-      ...hotels.map((h) => `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}): bikes kept on-site at ${h.address}`),
+      ...hotels.map(
+        (h) =>
+          `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}): bikes kept on-site at ${h.address}` +
+          (onSiteBikes(h) ? "; no notice needed, book for right now and get the key at the front desk or valet" : "")
+      ),
     ].join("\n"),
     ["## Contact", "", `- Phone (call or text): ${PHONE}`, `- Email: ${CONTACT_EMAIL}`].join("\n"),
   ].join("\n\n") + "\n";
@@ -84,7 +89,11 @@ export function indexMd() {
       "",
       "Guests of these hotels can pick up and return at the hotel. Book from the hotel's page to see its pickup spot.",
       "",
-      ...hotels.map((h) => `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}), ${h.address}`),
+      ...hotels.map(
+        (h) =>
+          `- [${h.name}](${SITE}${HOTEL_PAGES[h.id] || `/hotels/${h.id}`}), ${h.address}` +
+          (onSiteBikes(h) ? " (bikes kept charged on site: book for right now, pay online, get the key at the desk)" : "")
+      ),
       "",
       `Hotels interested in hosting bikes for a share of each booking can email ${CONTACT_EMAIL}.`,
     ].join("\n"),

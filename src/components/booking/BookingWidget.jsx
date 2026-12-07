@@ -4,9 +4,9 @@ import React from "react";
 import { AlertCircle, Check, Loader2, Lock, MapPin, Minus, Phone, Plus } from "lucide-react";
 import {
   CONTACT_EMAIL,
-  FLEET_SIZE,
   MAX_ADVANCE_DAYS,
   MIN_LEAD_HOURS,
+  ON_SITE_PICKUP_TIMES,
   PHONE,
   PHONE_TEL,
   PICKUP_TIMES,
@@ -14,6 +14,10 @@ import {
   RENTAL_ORDER,
   RENTAL_TERMS,
   locationsFor,
+  onSiteBikes,
+  pickupTimesFor,
+  poolFor,
+  poolSize,
 } from "@/lib/booking/config";
 import { bikesAvailable, buildQuote, checkStartTime, rentalHours } from "@/lib/booking/availability";
 import { addDays, formatMoney, formatRange, hawaiiDateStr, hawaiiToMs, timeLabel } from "@/lib/booking/time";
@@ -149,7 +153,7 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
       if (RENTALS[saved.rental]) setRental(saved.rental);
       if (Number.isInteger(saved.days)) setDays(Math.min(multi.maxDays, Math.max(multi.minDays, saved.days)));
       if (typeof saved.date === "string") setDate(saved.date);
-      if (PICKUP_TIMES.includes(saved.time)) setTime(saved.time);
+      if (PICKUP_TIMES.includes(saved.time) || ON_SITE_PICKUP_TIMES.includes(saved.time)) setTime(saved.time);
       if (Number.isInteger(saved.bikes)) setBikes(saved.bikes);
       if (locations.some((l) => l.id === saved.location)) setLocation(saved.location);
     }
@@ -173,27 +177,42 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
 
   const now = avail ? Date.now() + avail.skew : null;
   const today = avail ? hawaiiDateStr(avail.now) : "";
-  const fleetSize = avail?.fleetSize ?? FLEET_SIZE;
+  // A hotel that keeps bikes on site has its own bikes, no notice and 15-minute pickups.
+  const loc = locations.find((l) => l.id === location) || locations[0];
+  const onSite = onSiteBikes(loc) > 0;
+  const pool = poolFor(loc.id);
+  const fleetSize = poolSize(pool);
+  const times = pickupTimesFor(loc);
 
   // Default to the first day that still has a pickup outside the notice window.
   React.useEffect(() => {
     if (!avail || date) return;
     let d = hawaiiDateStr(avail.now);
     for (let i = 0; i < 7; i++, d = addDays(d, 1)) {
-      if (PICKUP_TIMES.some((p) => !checkStartTime(hawaiiToMs(d, p), avail.now))) break;
+      if (times.some((p) => !checkStartTime(hawaiiToMs(d, p), avail.now, loc))) break;
     }
     setDate(d);
-  }, [avail, date]);
+  }, [avail, date, times, loc]);
+
+  // Switching between a hotel's on-site bikes and a delivered spot changes the
+  // pickup times and how many bikes there are.
+  React.useEffect(() => {
+    if (time && !times.includes(time)) setTime("");
+    if (bikes > fleetSize) setBikes(Math.max(1, fleetSize));
+  }, [times, time, bikes, fleetSize]);
 
   const durationMs = rentalHours(rental, days) * HOUR_MS;
   const slots =
     avail && date
-      ? PICKUP_TIMES.map((t) => {
-          const start = hawaiiToMs(date, t);
-          const closed = start == null || Boolean(checkStartTime(start, now));
-          const free = closed ? 0 : bikesAvailable(avail.busy, start, start + durationMs, avail.fleetSize);
-          return { time: t, free, closed };
-        })
+      ? times
+          .map((t) => {
+            const start = hawaiiToMs(date, t);
+            const closed = start == null || Boolean(checkStartTime(start, now, loc));
+            const free = closed ? 0 : bikesAvailable(avail.busy, start, start + durationMs, pool);
+            return { time: t, free, closed };
+          })
+          // On-site pickups run every 15 minutes; hide the ones already past.
+          .filter((s) => !(onSite && s.closed))
       : [];
   const slot = slots.find((s) => s.time === time);
   const quote = avail && time ? buildQuote({ rental, date, time, days, bikes, location, partner }, now) : null;
@@ -201,6 +220,7 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
 
   let slotMessage = null;
   if (avail && !date) slotMessage = "Choose a pickup date.";
+  else if (onSite && avail && !slots.length) slotMessage = "No more pickups today. Please choose another date.";
   else if (slots.length && slots.every((s) => s.closed)) {
     slotMessage = `Online bookings need ${MIN_LEAD_HOURS} hours' notice, so please choose a later date. For anything sooner, call or text ${PHONE}.`;
   }
@@ -280,11 +300,18 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
         )}
       </Step>
 
-      <Notice>
-        We need <strong>{MIN_LEAD_HOURS} hours&rsquo; notice</strong> to charge the batteries and bring the bikes to your spot.
-        You&rsquo;re not charged until we call or text to confirm. Need bikes sooner? Call or text{" "}
-        <a className="whitespace-nowrap font-medium underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a>.
-      </Notice>
+      {onSite ? (
+        <Notice>
+          These bikes are kept <strong>charged and ready at {loc.name}</strong>. Book any time, even right now, pay online,
+          and pick up your key at the front desk or valet.
+        </Notice>
+      ) : (
+        <Notice>
+          We need <strong>{MIN_LEAD_HOURS} hours&rsquo; notice</strong> to charge the batteries and bring the bikes to your spot.
+          You&rsquo;re not charged until we call or text to confirm. Need bikes sooner? Call or text{" "}
+          <a className="whitespace-nowrap font-medium underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a>.
+        </Notice>
+      )}
 
       <Step n={2} title="Pick a date & time">
         <label className="block text-sm font-medium text-slate-700">
@@ -368,7 +395,11 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-slate-500">We text the exact pin and your lockbox code before pickup.</p>
+        <p className="mt-2 text-xs text-slate-500">
+          {onSite
+            ? `Pick up your key at the ${loc.name} front desk or valet. Show your booking number.`
+            : "We text the exact pin and your lockbox code before pickup."}
+        </p>
       </Step>
 
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
@@ -430,12 +461,16 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
             </>
           ) : (
             <>
-              <Lock className="h-5 w-5" /> {priced ? `Request booking · ${formatMoney(priced.total)}` : "Request booking"}
+              <Lock className="h-5 w-5" /> {onSite ? "Book & pay" : "Request booking"}
+              {priced ? ` · ${formatMoney(priced.total)}` : ""}
             </>
           )}
         </button>
         <p className="mt-2 text-center text-xs text-slate-500">
-          Your card is authorized now and charged only when we confirm by phone. Secure checkout by Stripe · Card, Apple Pay &amp; Google Pay
+          {onSite
+            ? "You're charged when you book, then pick up the key at the desk."
+            : "Your card is authorized now and charged only when we confirm by phone."}{" "}
+          Secure checkout by Stripe · Card, Apple Pay &amp; Google Pay
         </p>
         <p className="mt-3 flex items-center justify-center gap-1 text-center text-sm text-slate-600">
           <Phone className="h-4 w-4" /> Prefer to talk first? Call or text{" "}

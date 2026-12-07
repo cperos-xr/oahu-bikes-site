@@ -19,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import BookingWidget from "@/components/booking/BookingWidget";
+import { getLocation, hotelSteps, onSiteBikes } from "@/lib/booking/config";
 
 export default function MonarchPage() {
   const hotel = {
@@ -225,13 +226,7 @@ export default function MonarchPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {[
-                  { step: 1, title: "Request Online", desc: "Request your bike at least 24 hours ahead. We call or text to confirm before you're charged" },
-                  { step: 2, title: "Get Your Code", desc: "Receive lockbox code via text 1 hour before pickup" },
-                  { step: 3, title: "Locate the Bikes", desc: "Find the bike rack at the specified hotel location" },
-                  { step: 4, title: "Unlock & Go", desc: "Use your code to open lockbox, grab key, helmet & U-lock" },
-                  { step: 5, title: "Secure Return", desc: "Lock bike back in designated spot, return key to lockbox" }
-                ].map((item, i) => (
+                {hotelSteps(onSiteBikes(getLocation("monarch")) > 0).map((item, i) => (
                   <div key={i} className="flex gap-3">
                     <div className={`w-6 h-6 rounded-full ${colors.primary} text-white text-xs flex items-center justify-center font-medium flex-shrink-0 mt-0.5`}>
                       {item.step}

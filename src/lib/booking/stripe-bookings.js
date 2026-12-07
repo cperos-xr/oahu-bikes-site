@@ -3,7 +3,8 @@
 //
 //   open session (unexpired)  -> "hold"       bikes held while the customer checks out
 //   card authorized           -> "requested"  bikes held; waiting for you to call and confirm
-//   captured (paid)           -> "confirmed"
+//   captured (paid)           -> "confirmed"  (a hotel that keeps bikes on site is charged at
+//                                              checkout, so its bookings land here straight away)
 //   complete + processing     -> "pending"    (slow payment methods)
 //   authorization cancelled   -> "released"   declined by you, or the 7-day hold expired
 //   fully refunded            -> "refunded"   bikes released
@@ -24,6 +25,8 @@ import {
   REMIND_HOURS,
   RENTALS,
   getLocation,
+  onSiteBikes,
+  poolFor,
 } from "./config";
 import { bikesAvailable, blackoutIntervals, buildQuote, occupancy } from "./availability";
 import { formatRange } from "./time";
@@ -85,6 +88,8 @@ function toBooking(session, now = Date.now()) {
     bikes: Number(m.bikes) || 1,
     rental: m.rental,
     rentalLabel: m.rental_label || RENTALS[m.rental]?.label || m.rental,
+    locationId: m.location || null,
+    onSite: onSiteBikes(location) > 0,
     locationName: location?.name || m.location,
     locationAddress: location?.address || "",
     partner: m.partner || null,
@@ -149,7 +154,7 @@ export function busyIntervals(bookings, { excludeClientId } = {}) {
   for (const b of bookings) {
     if (!BLOCKING.has(b.status)) continue;
     if (b.status === "hold" && excludeClientId && b.clientId === excludeClientId) continue;
-    busy.push({ ...occupancy(b.start, b.end), bikes: b.bikes });
+    busy.push({ ...occupancy(b.start, b.end), bikes: b.bikes, pool: poolFor(b.locationId) });
   }
   return busy;
 }
@@ -183,7 +188,8 @@ export async function createCheckout(input, origin) {
   await Promise.all(mine.map((b) => stripe.checkout.sessions.expire(b.id).catch(() => {})));
 
   const busy = busyIntervals(bookings.filter((b) => !mine.includes(b)));
-  const available = bikesAvailable(busy, quote.start, quote.end);
+  const onSite = onSiteBikes(quote.location) > 0;
+  const available = bikesAvailable(busy, quote.start, quote.end, poolFor(quote.location.id));
   if (available < quote.bikes) {
     return { status: 409, error: unavailableMessage(available), busy };
   }
@@ -224,8 +230,10 @@ export async function createCheckout(input, origin) {
     metadata,
     payment_intent_data: {
       // Authorize only. You capture (charge) it from /admin once you've
-      // talked to the customer, or cancel it to release the hold.
-      capture_method: "manual",
+      // talked to the customer, or cancel it to release the hold. A hotel
+      // that keeps bikes on site is charged now: the guest picks up the key
+      // without waiting for a call.
+      capture_method: onSite ? "automatic" : "manual",
       metadata,
       description: `Oahu.BIKE ${ref}: ${quote.bikes} × ${quote.rentalLabel}, ${when}`,
     },
@@ -241,7 +249,9 @@ export async function createCheckout(input, origin) {
     ],
     custom_text: {
       submit: {
-        message: `Your card is only authorized now, not charged. We'll call or text you from ${PHONE} to confirm, and you're charged when we do. If we can't make it work, the hold is released.`,
+        message: onSite
+          ? `You're charged now. Show your booking number at the ${quote.location.name} front desk or valet to get your key.`
+          : `Your card is only authorized now, not charged. We'll call or text you from ${PHONE} to confirm, and you're charged when we do. If we can't make it work, the hold is released.`,
       },
     },
     // Stripe requires at least 30 minutes; the extra minute avoids edge rejections.
@@ -267,7 +277,8 @@ export async function finalizeBooking(sessionId, { origin, now = Date.now() } = 
   const firstIn = (b) =>
     (b.paidAt ?? b.createdAt) - (booking.paidAt ?? booking.createdAt) || (b.id < booking.id ? -1 : 1);
   const earlier = (await listBookings()).filter((b) => b.id !== booking.id && HELD.has(b.status) && firstIn(b) < 0);
-  const fits = bikesAvailable(busyIntervals(earlier), booking.start, booking.end) >= booking.bikes;
+  const fits =
+    bikesAvailable(busyIntervals(earlier), booking.start, booking.end, poolFor(booking.locationId)) >= booking.bikes;
 
   if (fits) {
     // "confirmed" only for an older, already-charged booking.

@@ -16,7 +16,7 @@ function googleCalendarUrl(b) {
     text: `Oahu.BIKE e-bike rental (${b.ref})`,
     dates: `${stamp(b.start)}/${stamp(b.end)}`,
     location: [b.locationName, b.locationAddress].filter(Boolean).join(", "),
-    details: `${b.bikes} × ${b.rentalLabel}. We'll text your lockbox code before pickup. Questions: call or text ${PHONE}`,
+    details: `${b.bikes} × ${b.rentalLabel}. ${b.onSite ? `Show booking ${b.ref} at the front desk or valet for your key.` : "We'll text your lockbox code before pickup."} Questions: call or text ${PHONE}`,
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
@@ -127,11 +127,24 @@ function Content({ booking: b }) {
         <div className="mt-6 rounded-2xl border border-sky-100 bg-sky-50 p-5 text-sm text-slate-700">
           <h2 className="mb-2 font-semibold text-slate-900">What happens next</h2>
           <ul className="list-disc space-y-1 pl-5">
-            <li>
-              Before pickup we&rsquo;ll text your lockbox code and the exact pin
-              {b.customer.phone ? ` to ${b.customer.phone}` : ""}.
-            </li>
-            <li>Your key, helmet and U-lock are in the lockbox.</li>
+            {b.onSite ? (
+              <>
+                <li>
+                  Go to the {b.locationName} front desk or valet and show booking number <strong>{b.ref}</strong>. They&rsquo;ll
+                  hand you the key.
+                </li>
+                <li>The bikes are charged and ready, with a helmet and U-lock.</li>
+                <li>When you&rsquo;re done, bring the bike back to the hotel and return the key to the desk.</li>
+              </>
+            ) : (
+              <>
+                <li>
+                  Before pickup we&rsquo;ll text your lockbox code and the exact pin
+                  {b.customer.phone ? ` to ${b.customer.phone}` : ""}.
+                </li>
+                <li>Your key, helmet and U-lock are in the lockbox.</li>
+              </>
+            )}
             <li>
               Need to change or cancel? Call or text <a className="whitespace-nowrap text-sky-700 underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a> or email{" "}
               <a className="text-sky-700 underline" href={`mailto:${CONTACT_EMAIL}?subject=Booking%20${b.ref}`}>{CONTACT_EMAIL}</a> with your booking number.
