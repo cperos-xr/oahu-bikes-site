@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const digest = (s) => createHash("sha256").update(String(s)).digest();
 
 function authorized(request) {
-  const secret = process.env.PARTNER_API_SECRET;
+  const secret = (process.env.PARTNER_API_SECRET || "").trim(); // piped into the Vercel CLI it may carry a newline
   if (!secret) return false;
   const got = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   return timingSafeEqual(digest(got), digest(secret));
