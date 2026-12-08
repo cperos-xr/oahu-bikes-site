@@ -232,7 +232,7 @@ export default function OahuBikeLanding() {
           <Card className={`rounded-3xl ${T.border}`}>
             <CardHeader><CardTitle>24‑Hour Rental</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-4xl font-semibold">$60<span className="text-base font-normal text-slate-500"> / 24 hours</span></p>
+              <p className="text-4xl font-semibold">$75<span className="text-base font-normal text-slate-500"> / 24 hours</span></p>
               <ul className="space-y-2 text-slate-600 text-sm">
                 <li>Unlimited miles</li>
                 <li>Helmet, U‑lock included</li>
@@ -323,7 +323,7 @@ export default function OahuBikeLanding() {
               className="w-full h-72 md:h-full"
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
-              src="https://www.google.com/maps/d/u/5/embed?mid=1pgNfmWNxH8sdIf0lxNy1P1gBCCwq_-I&ehbc=2E312F"
+              src="https://www.google.com/maps/d/embed?mid=1pgNfmWNxH8sdIf0lxNy1P1gBCCwq_-I&ehbc=2E312F"
             ></iframe>
             <div className="p-4">
               <h3 className="font-medium mb-2">Standard Pickup/Drop-off Locations</h3>

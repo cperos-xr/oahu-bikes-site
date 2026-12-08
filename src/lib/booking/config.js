@@ -27,7 +27,7 @@ export const RENTALS = {
     label: "24-Hour",
     blurb: "24 hours from pickup",
     hours: 24,
-    pricePerBike: 6000,
+    pricePerBike: 7500,
     priceUnit: "/ bike",
   },
   "multi-day": {

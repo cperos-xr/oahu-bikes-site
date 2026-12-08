@@ -29,7 +29,7 @@ const BIKE_AVAILABILITY = {
 
 const RENTAL_OPTIONS = [
   { id: "half-day", label: "Half-Day", price: 35, unit: "4 hours", duration: "4 hours", desc: "Morning or afternoon adventure" },
-  { id: "full-day", label: "Full-Day", price: 60, unit: "per day", duration: "24 hours", desc: "Explore at your own pace" },
+  { id: "full-day", label: "Full-Day", price: 75, unit: "per day", duration: "24 hours", desc: "Explore at your own pace" },
   { id: "multi-day", label: "Multi-Day", price: 50, unit: "per day", duration: "2+ days", desc: "Best value for extended trips" },
 ];
 
