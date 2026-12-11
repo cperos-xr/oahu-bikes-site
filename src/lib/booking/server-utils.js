@@ -2,6 +2,7 @@
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { accessConfigured, verifyAccessToken } from "./cf-access";
 
 // Prefer SITE_URL (e.g. https://oahu.bike) so links never point at a
 // preview deployment; fall back to whatever host served the request.
@@ -24,7 +25,7 @@ export async function originFromHeaders() {
 const ADMIN_COOKIE = "ob_admin";
 
 export function adminConfigured() {
-  return Boolean(process.env.ADMIN_PASSWORD);
+  return accessConfigured() || Boolean(process.env.ADMIN_PASSWORD);
 }
 
 // Changing ADMIN_PASSWORD signs everyone out.
@@ -34,12 +35,16 @@ function sessionToken() {
 
 const digest = (s) => createHash("sha256").update(String(s)).digest();
 
+// Once Cloudflare Access is set up, the password is no longer accepted.
 export function passwordMatches(input) {
-  return adminConfigured() && timingSafeEqual(digest(input), digest(process.env.ADMIN_PASSWORD));
+  return !accessConfigured() && Boolean(process.env.ADMIN_PASSWORD) && timingSafeEqual(digest(input), digest(process.env.ADMIN_PASSWORD));
 }
 
 export async function isAdmin() {
-  if (!adminConfigured()) return false;
+  if (accessConfigured()) {
+    return Boolean(await verifyAccessToken((await headers()).get("cf-access-jwt-assertion")));
+  }
+  if (!process.env.ADMIN_PASSWORD) return false;
   const value = (await cookies()).get(ADMIN_COOKIE)?.value || "";
   return timingSafeEqual(digest(value), digest(sessionToken()));
 }

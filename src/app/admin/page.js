@@ -5,6 +5,7 @@ import { emailConfigured } from "@/lib/booking/email";
 import { alertChannels } from "@/lib/booking/alerts";
 import { getStripe, listBookings } from "@/lib/booking/stripe-bookings";
 import { adminConfigured, isAdmin } from "@/lib/booking/server-utils";
+import { accessConfigured, adminOrigin } from "@/lib/booking/cf-access";
 import { formatMoney, formatRange } from "@/lib/booking/time";
 import { cancelAction, confirmAction, declineAction, loginAction, logoutAction } from "./actions";
 import ConfirmSubmit from "./ConfirmSubmit";
@@ -199,6 +200,27 @@ export default async function AdminPage({ searchParams }) {
   }
 
   if (!(await isAdmin())) {
+    if (accessConfigured()) {
+      const home = adminOrigin();
+      return (
+        <Frame>
+          <Panel>
+            <h1 className="text-2xl font-semibold text-slate-900">Bookings admin</h1>
+            <p className="mt-2 text-slate-600">
+              Sign-in is handled by Cloudflare.{" "}
+              {home ? (
+                <>
+                  Open <a className="font-medium underline" href={`${home}/admin`}>{home.replace("https://", "")}/admin</a> and
+                  enter the email code.
+                </>
+              ) : (
+                "Open the admin address and enter the email code."
+              )}
+            </p>
+          </Panel>
+        </Frame>
+      );
+    }
     return (
       <Frame>
         <Panel>
@@ -258,11 +280,17 @@ export default async function AdminPage({ searchParams }) {
     <Frame>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-900">Bookings</h1>
-        <form action={logoutAction}>
-          <button type="submit" className="flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
+        {accessConfigured() ? (
+          <a href="/cdn-cgi/access/logout" className="flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
             <LogOut className="h-4 w-4" /> Sign out
-          </button>
-        </form>
+          </a>
+        ) : (
+          <form action={logoutAction}>
+            <button type="submit" className="flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
+              <LogOut className="h-4 w-4" /> Sign out
+            </button>
+          </form>
+        )}
       </div>
       <SetupStatus />
 

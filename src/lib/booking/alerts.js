@@ -27,6 +27,7 @@
 import { formatClock, formatDate, formatMoney } from "./time";
 import { sendOwnerEmail } from "./email";
 import { ackUrl } from "./ack";
+import { adminOrigin } from "./cf-access";
 
 const URGENT = new Set(["requested", "reminder", "alarm"]);
 
@@ -83,7 +84,7 @@ async function sendNtfy(kind, b, origin) {
   const topic = process.env.NTFY_TOPIC;
   if (!topic) return;
   const urgent = URGENT.has(kind);
-  const admin = origin ? `${origin}/admin` : null;
+  const admin = adminOrigin() ? `${adminOrigin()}/admin` : origin ? `${origin}/admin` : null;
   const actions = [];
   if (admin) actions.push({ action: "view", label: "Open bookings", url: admin });
   if (urgent && b.customer.phone) {
@@ -123,7 +124,7 @@ async function sendBark(kind, b, origin) {
   const params = new URLSearchParams({
     group: "Oahu.BIKE",
     // Tapping an urgent alert marks it seen (stops the alarm), then opens /admin.
-    url: urgent ? ackUrl(origin, b.id) : `${(origin || "https://www.oahu.bike").replace(/\/+$/, "")}/admin`,
+    url: urgent ? ackUrl(origin, b.id) : `${(adminOrigin() || origin || "https://www.oahu.bike").replace(/\/+$/, "")}/admin`,
     // Polite first: time-sensitive banners follow the silent switch. Only an
     // unseen request turns critical (plays through silent and Do Not
     // Disturb; call=1 rings for 30s).
@@ -146,7 +147,7 @@ async function sendDiscord(kind, b, origin) {
     ...summary(b),
     ...(b.customer.email ? [b.customer.email] : []),
     ...(nextStep(kind) ? [`_${nextStep(kind)}_`] : []),
-    ...(origin ? [`${origin}/admin`] : []),
+    ...(adminOrigin() || origin ? [`${adminOrigin() || origin}/admin`] : []),
   ];
   await postJson(url, {
     username: "Oahu.BIKE bookings",

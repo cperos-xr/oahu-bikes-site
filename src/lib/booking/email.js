@@ -4,6 +4,7 @@
 
 import { CONTACT_EMAIL, PHONE, RENTAL_TERMS } from "./config";
 import { formatClock, formatDate, formatMoney, formatRange } from "./time";
+import { adminOrigin } from "./cf-access";
 
 export function emailConfigured() {
   return Boolean(process.env.RESEND_API_KEY && process.env.BOOKING_EMAIL_FROM);
@@ -145,7 +146,7 @@ function ownerEmail(kind, b, origin) {
       ...(kind === "requested"
         ? ["", "They are NOT charged yet. Call or text them, then Confirm & charge (or Decline) in /admin."]
         : []),
-      ...(origin ? ["", `All bookings: ${origin}/admin`] : []),
+      ...(origin ? ["", `All bookings: ${adminOrigin() || origin}/admin`] : []),
     ],
   };
 }

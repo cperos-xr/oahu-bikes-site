@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { acknowledgeBooking, getStripe } from "@/lib/booking/stripe-bookings";
 import { validAck } from "@/lib/booking/ack";
 import { originFromRequest } from "@/lib/booking/server-utils";
+import { adminOrigin } from "@/lib/booking/cf-access";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request) {
   const url = new URL(request.url);
   const id = url.searchParams.get("id") || "";
-  const origin = originFromRequest(request);
+  const origin = adminOrigin() || originFromRequest(request);
   if (getStripe() && validAck(id, url.searchParams.get("sig"))) {
     try {
       const b = await acknowledgeBooking(id);
