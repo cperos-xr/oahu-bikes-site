@@ -11,7 +11,7 @@ npm run dev                  # http://localhost:3000
 
 ## How booking works
 
-**Bookings are requests, with 24 hours' notice.** Checkout only *authorizes* the
+**Bookings are requests, made by the day before.** Checkout only *authorizes* the
 customer's card. You get an alert on every channel that's switched on (phone push via
 Bark or ntfy, Discord, email), call or text the customer, then press **Confirm & charge** or
 **Decline** in `/admin`. Declining releases the hold: no charge, no refund, no Stripe
@@ -26,8 +26,7 @@ every 5 minutes; timings are in `config.js`):
 Tapping any alert opens a signed link (`/api/bookings/ack`) that turns the alarm off and
 opens `/admin`. After that you get a polite reminder every hour, 7 AM to 9 PM Hawaii time,
 until you confirm or decline. Stripe drops a card hold after 7 days, so
-confirm before then. The customer sees (808) 427-4040 everywhere for anything sooner
-than 24 hours.
+confirm before then. The customer sees (808) 427-4040 everywhere for same-day rentals.
 
 Alert setup (Vercel > Settings > Environment Variables, then redeploy):
 

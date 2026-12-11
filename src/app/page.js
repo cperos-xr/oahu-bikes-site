@@ -272,7 +272,7 @@ export default function OahuBikeLanding() {
             <div className="rounded-2xl bg-white border border-slate-100 shadow-sm px-6 py-6 md:px-10 md:py-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
               <div className="flex-1 min-w-0">
                 <h2 className="text-2xl md:text-3xl font-semibold text-slate-900 mb-1 md:mb-0">Book Your E-Bike Adventure</h2>
-                <p className="text-slate-600 text-sm md:text-base mb-2 md:mb-0">Request your bikes online at least 24 hours ahead. We call or text to confirm, and you’re only charged once we do. Call or text (808) 427-4040 with any questions.</p>
+                <p className="text-slate-600 text-sm md:text-base mb-2 md:mb-0">Request your bikes online by the day before. We call or text to confirm, and you’re only charged once we do. Call or text (808) 427-4040 with any questions.</p>
                 <ul className="flex flex-wrap gap-3 text-xs text-slate-500 mt-2 md:mt-3">
                   <li className="flex items-center gap-1"><Calendar className="h-4 w-4 text-sky-400" /> Flexible scheduling</li>
                   <li className="flex items-center gap-1"><KeySquare className="h-4 w-4 text-sky-400" /> Contactless pickup</li>

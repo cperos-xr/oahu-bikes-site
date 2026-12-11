@@ -48,10 +48,11 @@ export const PICKUP_TIMES = [
   "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00",
 ];
 
-// How far ahead a booking must start: time to call the customer, charge the
-// batteries, and get the bikes down to the pickup spot. Sooner than this is by
-// phone only.
-export const MIN_LEAD_HOURS = 24;
+// How far ahead a booking must start, in calendar days (Hawaii time): 1 means
+// book by the day before, so tomorrow morning is fine. That gives you the
+// evening to call the customer, charge the batteries, and get the bikes down
+// to the pickup spot. Same-day is by phone only.
+export const MIN_LEAD_DAYS = 1;
 // How far into the future customers can book.
 export const MAX_ADVANCE_DAYS = 180;
 
@@ -113,7 +114,7 @@ export const BLACKOUTS = [];
 // Shown next to the "I agree" checkbox. Review and adjust to your policies.
 export const RENTAL_TERMS = [
   `Online bookings are requests: your card is authorized, not charged, until we call or text you from ${PHONE} to confirm. If we can't confirm, the hold is released and you pay nothing.`,
-  `Bookings need 24 hours' notice. For anything sooner, call or text ${PHONE}.`,
+  `Book by the day before. For same-day rentals, call or text ${PHONE}.`,
   "At a hotel that keeps bikes on site, you can book for right now: you're charged when you book, and you pick up the key at the front desk or valet.",
   `Free cancellation up to 24 hours before pickup. Call, text or email us and we'll refund you in full.`,
   "Riders must be 18 or older. Helmets are provided; please wear them.",
@@ -167,7 +168,7 @@ export function hotelSteps(onSite) {
     ];
   }
   return [
-    { step: 1, title: "Request Online", desc: "Request your bike at least 24 hours ahead. We call or text to confirm before you're charged" },
+    { step: 1, title: "Request Online", desc: "Request your bike by the day before. We call or text to confirm before you're charged" },
     { step: 2, title: "Get Your Code", desc: "Receive lockbox code via text 1 hour before pickup" },
     { step: 3, title: "Locate the Bikes", desc: "Find the bike rack at the specified hotel location" },
     { step: 4, title: "Unlock & Go", desc: "Use your code to open lockbox, grab key, helmet & U-lock" },

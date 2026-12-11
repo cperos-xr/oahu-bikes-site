@@ -5,7 +5,7 @@ import { AlertCircle, Check, Loader2, Lock, MapPin, Minus, Phone, Plus } from "l
 import {
   CONTACT_EMAIL,
   MAX_ADVANCE_DAYS,
-  MIN_LEAD_HOURS,
+  MIN_LEAD_DAYS,
   ON_SITE_PICKUP_TIMES,
   PHONE,
   PHONE_TEL,
@@ -222,7 +222,7 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
   if (avail && !date) slotMessage = "Choose a pickup date.";
   else if (onSite && avail && !slots.length) slotMessage = "No more pickups today. Please choose another date.";
   else if (slots.length && slots.every((s) => s.closed)) {
-    slotMessage = `Online bookings need ${MIN_LEAD_HOURS} hours' notice, so please choose a later date. For anything sooner, call or text ${PHONE}.`;
+    slotMessage = `Online bookings need to be made by the day before, so please choose tomorrow or later. For same-day rentals, call or text ${PHONE}.`;
   }
   else if (slots.length && slots.every((s) => s.closed || s.free < bikes)) {
     slotMessage = `Fully booked for ${bikes} bike${bikes === 1 ? "" : "s"} on this date. Try another date${bikes > 1 ? " or fewer bikes" : ""}.`;
@@ -307,8 +307,8 @@ export default function BookingWidget({ initialRental, initialLocation, partner,
         </Notice>
       ) : (
         <Notice>
-          We need <strong>{MIN_LEAD_HOURS} hours&rsquo; notice</strong> to charge the batteries and bring the bikes to your spot.
-          You&rsquo;re not charged until we call or text to confirm. Need bikes sooner? Call or text{" "}
+          Book by the <strong>day before</strong> so we can charge the batteries and bring the bikes to your spot.
+          You&rsquo;re not charged until we call or text to confirm. Need bikes the same day? Call or text{" "}
           <a className="whitespace-nowrap font-medium underline" href={`tel:${PHONE_TEL}`}>{PHONE}</a>.
         </Notice>
       )}

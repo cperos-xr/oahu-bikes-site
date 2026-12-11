@@ -4,7 +4,7 @@
 import {
   BLACKOUTS,
   MAX_ADVANCE_DAYS,
-  MIN_LEAD_HOURS,
+  MIN_LEAD_DAYS,
   ON_SITE_LATE_START_MINUTES,
   PHONE,
   RENTALS,
@@ -69,12 +69,12 @@ export function rentalHours(rental, days) {
 
 // Returns an error message if a pickup time is outside the booking window.
 // A hotel that keeps bikes on site needs no notice; everywhere else we need
-// MIN_LEAD_HOURS to charge the bikes and bring them over.
+// until the day before to charge the bikes and bring them over.
 export function checkStartTime(start, now = Date.now(), location = null) {
   if (onSiteBikes(location)) {
     if (start < now - ON_SITE_LATE_START_MINUTES * 60 * 1000) return "That pickup time has passed. Please pick a later one.";
-  } else if (start < now + MIN_LEAD_HOURS * HOUR_MS) {
-    return `Online bookings need ${MIN_LEAD_HOURS} hours' notice. For anything sooner, call or text ${PHONE}.`;
+  } else if (start < hawaiiToMs(addDays(hawaiiDateStr(now), MIN_LEAD_DAYS), "00:00")) {
+    return `Online bookings need to be made by the day before. For same-day rentals, call or text ${PHONE}.`;
   }
   const lastDay = addDays(hawaiiDateStr(now), MAX_ADVANCE_DAYS);
   if (hawaiiDateStr(start) > lastDay) {
