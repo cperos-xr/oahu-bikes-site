@@ -7,7 +7,10 @@ import { getStripe, listBookings } from "@/lib/booking/stripe-bookings";
 import { adminConfigured, isAdmin } from "@/lib/booking/server-utils";
 import { accessConfigured, adminOrigin } from "@/lib/booking/cf-access";
 import { formatMoney, formatRange } from "@/lib/booking/time";
-import { cancelAction, confirmAction, declineAction, loginAction, logoutAction } from "./actions";
+import { bikeAction, cancelAction, confirmAction, declineAction, loginAction, logoutAction } from "./actions";
+import { bikeState, isOverdue, listBikes, spotName } from "@/lib/booking/bike-store";
+import { parkingSpots, WALKUP_LAST_START } from "@/lib/booking/config";
+import { formatClock } from "@/lib/booking/time";
 import ConfirmSubmit from "./ConfirmSubmit";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +37,7 @@ function badge(b) {
     return ["Refunded", "bg-slate-200 text-slate-700"];
   }
   return {
-    requested: ["Needs your OK", "bg-amber-200 text-amber-900"],
+    requested: b.walkup ? ["Checking the card", "bg-sky-100 text-sky-800"] : ["Needs your OK", "bg-amber-200 text-amber-900"],
     confirmed: ["Confirmed", "bg-emerald-100 text-emerald-800"],
     pending: ["Payment processing", "bg-amber-100 text-amber-800"],
     hold: ["In checkout", "bg-sky-100 text-sky-800"],
@@ -51,7 +54,7 @@ function BookingItem({ b }) {
     ? `https://dashboard.stripe.com/${b.livemode ? "" : "test/"}payments/${b.paymentIntentId}`
     : null;
   const canCancel = b.status === "confirmed" || b.status === "hold";
-  const requested = b.status === "requested";
+  const requested = b.status === "requested" && !b.walkup;
   return (
     <li className={`rounded-2xl border bg-white p-4 md:p-5 ${requested ? "border-amber-400 ring-2 ring-amber-200" : "border-slate-200"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -73,6 +76,21 @@ function BookingItem({ b }) {
           <a className="text-sky-700 hover:underline" href={`mailto:${b.customer.email}`}>{b.customer.email}</a>
         )}
         {b.notes && <div>Staying at: {b.notes}</div>}
+        {b.walkup && (
+          <div className="sm:col-span-2 text-slate-600">
+            Parked-bike rental, bike #{b.bikeId} · signed &ldquo;{b.waiverName}&rdquo; · {b.cardBrand || "card"} {b.cardFunding || ""} ····{b.cardLast4 || "?"}
+            {b.identityId ? (
+              <>
+                {" "}·{" "}
+                <a className="text-sky-700 hover:underline" target="_blank" rel="noreferrer" href={`https://dashboard.stripe.com/${b.livemode ? "" : "test/"}identity/verification-sessions/${b.identityId}`}>
+                  ID verified, see the check
+                </a>
+              </>
+            ) : (
+              " · ID check was off"
+            )}
+          </div>
+        )}
         {b.partner && <div>Via partner page: {b.partner}</div>}
       </div>
 
@@ -146,6 +164,114 @@ function BookingItem({ b }) {
   );
 }
 
+const field = "rounded-lg border border-slate-300 px-2 py-1 text-sm";
+const smallBtn = "rounded-xl border px-3 py-1.5 text-sm font-medium disabled:opacity-50";
+
+function BikeCard({ bike, now }) {
+  const state = bikeState(bike, now);
+  const late = isOverdue(bike, now);
+  const badgeCls = {
+    off: "bg-slate-100 text-slate-600",
+    parked: "bg-emerald-100 text-emerald-800",
+    closed: "bg-amber-100 text-amber-900",
+    out: late ? "bg-rose-100 text-rose-800" : "bg-sky-100 text-sky-800",
+  }[state];
+  const badgeText = {
+    off: "Off today",
+    parked: `Out for rent until ${bike.activeUntil}`,
+    closed: "Past last start: go get it",
+    out: late ? "OVERDUE" : "Rented out",
+  }[state];
+  return (
+    <li className="rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-semibold text-slate-900">
+          Bike #{bike.id}
+          <span className="ml-2 font-normal text-slate-500">{bike.spot ? spotName(bike) : "no spot yet"}</span>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${badgeCls}`}>{badgeText}</span>
+      </div>
+
+      {state === "out" ? (
+        <div className="mt-3 space-y-2 text-sm text-slate-700">
+          <div>
+            {bike.rentalRef === "manual" ? "Rented by you" : "Rented from the QR page"}
+            {bike.rentalWho ? ` to ${bike.rentalWho}` : ""}, due back {formatClock(bike.rentalEnd)}
+            {bike.rentalNote ? ` · ${bike.rentalNote}` : ""}.
+          </div>
+          <form action={bikeAction}>
+            <input type="hidden" name="action" value="return" />
+            <input type="hidden" name="bike" value={bike.id} />
+            <button type="submit" className={`${smallBtn} border-slate-300 text-slate-800 hover:bg-slate-50`}>Mark returned</button>
+          </form>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <form action={bikeAction} className="flex flex-wrap items-end gap-2 text-sm">
+            <input type="hidden" name="action" value="activate" />
+            <input type="hidden" name="bike" value={bike.id} />
+            <label className="text-slate-600">
+              Spot
+              <select name="spot" defaultValue={bike.spot || ""} className={`${field} ml-1`} required>
+                <option value="" disabled>pick…</option>
+                {parkingSpots().map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-slate-600">
+              Lockbox code
+              <input name="combo" defaultValue="" placeholder={bike.combo ? "keep current" : "required"} className={`${field} ml-1 w-28`} />
+            </label>
+            <label className="text-slate-600">
+              Last start
+              <input name="until" type="time" defaultValue={bike.activeUntil || WALKUP_LAST_START} className={`${field} ml-1`} />
+            </label>
+            <button type="submit" className={`${smallBtn} border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700`}>
+              {state === "off" ? "Put out today" : "Update"}
+            </button>
+          </form>
+          <div className="flex flex-wrap items-end gap-3">
+            {state !== "off" && (
+              <form action={bikeAction}>
+                <input type="hidden" name="action" value="deactivate" />
+                <input type="hidden" name="bike" value={bike.id} />
+                <button type="submit" className={`${smallBtn} border-slate-300 text-slate-700 hover:bg-slate-50`}>Take off the page</button>
+              </form>
+            )}
+            <form action={bikeAction} className="flex flex-wrap items-end gap-2 text-sm">
+              <input type="hidden" name="action" value="rent" />
+              <input type="hidden" name="bike" value={bike.id} />
+              <input name="who" placeholder="Rented to…" className={`${field} w-32`} required />
+              <input name="days" type="number" min="1" max="30" defaultValue="1" className={`${field} w-16`} title="days" />
+              <span className="text-slate-500">days</span>
+              <button type="submit" className={`${smallBtn} border-slate-300 text-slate-700 hover:bg-slate-50`}>Rent it out</button>
+            </form>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function BikesPanel({ bikes, now }) {
+  if (!bikes.length) return null;
+  return (
+    <section id="bikes">
+      <h2 className="text-lg font-semibold text-slate-900">Bikes</h2>
+      <p className="mb-3 mt-1 text-sm text-slate-600">
+        &ldquo;Put out today&rdquo; opens a bike&rsquo;s QR page for rent until its last start time, and it switches itself off
+        at midnight. Set the lockbox code you just put on it. Riders only see the code after ID, card and waiver.
+      </p>
+      <ul className="grid gap-3 md:grid-cols-2">
+        {bikes.map((b) => (
+          <BikeCard key={b.id} bike={b} now={now} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function SetupStatus() {
   const key = process.env.STRIPE_SECRET_KEY || "";
   const live = /^(sk|rk)_live_/.test(key);
@@ -157,6 +283,7 @@ function SetupStatus() {
     ["Phone alerts (ntfy)", alerts.ntfy],
     ["Discord alerts", alerts.discord],
     ["Booking emails", emailConfigured()],
+    ["Hermes access (OPS_API_SECRET)", Boolean(process.env.OPS_API_SECRET)],
     ...(alerts.call ? [["Phone call on new requests", true]] : []),
     ["SITE_URL", Boolean(process.env.SITE_URL)],
   ];
@@ -268,8 +395,14 @@ export default async function AdminPage({ searchParams }) {
     loadFailed = true;
   }
 
+  let bikes = [];
+  try {
+    bikes = await listBikes();
+  } catch (err) {
+    console.error("[admin bikes]", err);
+  }
   const now = Date.now();
-  const waiting = bookings.filter((b) => b.status === "requested").sort((a, b) => a.start - b.start);
+  const waiting = bookings.filter((b) => b.status === "requested" && !b.walkup).sort((a, b) => a.start - b.start);
   const upcoming = bookings.filter((b) => ACTIVE.has(b.status) && b.end >= now).sort((a, b) => a.start - b.start);
   const past = bookings
     .filter((b) => !upcoming.includes(b) && !waiting.includes(b) && b.status !== "hold" && b.status !== "expired")
@@ -293,6 +426,15 @@ export default async function AdminPage({ searchParams }) {
         )}
       </div>
       <SetupStatus />
+
+      {sp.bikeok && (
+        <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{sp.bikeok}</p>
+      )}
+      {sp.bikeerr && (
+        <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">{sp.bikeerr}</p>
+      )}
+
+      <BikesPanel bikes={bikes} now={now} />
 
       {sp.seen && (
         <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

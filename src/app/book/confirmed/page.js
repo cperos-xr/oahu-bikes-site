@@ -3,6 +3,10 @@ import { CalendarPlus, CheckCircle2, Clock, Phone, XCircle } from "lucide-react"
 import SimpleShell from "@/components/booking/SimpleShell";
 import { CONTACT_EMAIL, PHONE, PHONE_TEL } from "@/lib/booking/config";
 import { finalizeBooking, getBooking, getStripe } from "@/lib/booking/stripe-bookings";
+import { getBike } from "@/lib/booking/bike-store";
+import { finalizeWalkup } from "@/lib/booking/walkup";
+import { getLocation } from "@/lib/booking/config";
+import WalkupConfirmed from "@/components/booking/WalkupConfirmed";
 import { originFromHeaders } from "@/lib/booking/server-utils";
 import { formatClock, formatDate, formatMoney } from "@/lib/booking/time";
 
@@ -225,14 +229,21 @@ function Content({ booking: b }) {
 export default async function ConfirmedPage({ searchParams }) {
   const { session_id: sessionId } = await searchParams;
   let booking = null;
+  let bike = null;
   if (typeof sessionId === "string" && sessionId.startsWith("cs_") && getStripe()) {
     try {
       // With a webhook, it (or the cron sweep) announces the request, so this
       // page only reads it; finalizing here too would alert you twice.
       // Without one, this page runs the overlap check and the alerts.
-      booking = process.env.STRIPE_WEBHOOK_SECRET
-        ? await getBooking(sessionId)
-        : await finalizeBooking(sessionId, { origin: await originFromHeaders() });
+      booking = await getBooking(sessionId);
+      if (booking?.walkup) {
+        // Rider is waiting for their lockbox code: finish the rental right now
+        // (safe alongside the webhook; whoever is first does the work).
+        booking = await finalizeWalkup(sessionId);
+        bike = await getBike(booking.bikeId);
+      } else if (!process.env.STRIPE_WEBHOOK_SECRET) {
+        booking = await finalizeBooking(sessionId, { origin: await originFromHeaders() });
+      }
     } catch (err) {
       console.error("[confirmed]", err);
     }
@@ -241,7 +252,11 @@ export default async function ConfirmedPage({ searchParams }) {
   return (
     <SimpleShell>
       <section className="mx-auto max-w-2xl px-4 py-12 md:py-16">
-        <Content booking={booking} />
+        {booking?.walkup ? (
+          <WalkupConfirmed booking={booking} bike={bike} spot={getLocation(booking.locationId)} />
+        ) : (
+          <Content booking={booking} />
+        )}
       </section>
     </SimpleShell>
   );

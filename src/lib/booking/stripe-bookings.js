@@ -13,7 +13,6 @@
 // the PaymentIntent's metadata as booking_state. Refunding a booking (from
 // /admin or the Stripe dashboard) frees its bikes.
 
-import Stripe from "stripe";
 import {
   ACKED_REMIND_MINUTES,
   ALARM_AFTER_MINUTES,
@@ -32,25 +31,13 @@ import { bikesAvailable, blackoutIntervals, buildQuote, occupancy } from "./avai
 import { formatRange } from "./time";
 import { sendCustomerEmail } from "./email";
 import { alertOwner } from "./alerts";
+import { APP_TAG, getStripe, requireStripe } from "./stripe-client";
+import { listBikes, manualRentalIntervals, returnBike } from "./bike-store";
 
-export const APP_TAG = "oahu-bike-booking";
+export { APP_TAG, getStripe };
 const BLOCKING = new Set(["confirmed", "pending", "requested", "hold"]);
 const HELD = new Set(["confirmed", "pending", "requested"]);
 const REF_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
-let stripeClient;
-export function getStripe() {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) return null;
-  stripeClient ??= new Stripe(key, { appInfo: { name: APP_TAG } });
-  return stripeClient;
-}
-
-function requireStripe() {
-  const stripe = getStripe();
-  if (!stripe) throw new Error("STRIPE_SECRET_KEY is not set");
-  return stripe;
-}
 
 function expanded(value) {
   return value && typeof value === "object" ? value : null;
@@ -94,6 +81,15 @@ function toBooking(session, now = Date.now()) {
     locationAddress: location?.address || "",
     partner: m.partner || null,
     clientId: m.client_id || null,
+    // Parked-bike ("walk-up") rentals: one named bike, charged at once, code shown on the confirmation page.
+    walkup: m.kind === "walkup",
+    bikeId: m.bike_id || null,
+    identityId: m.identity || null,
+    waiverName: m.waiver_name || "",
+    waiverAt: m.waiver_at || "",
+    cardFunding: charge?.payment_method_details?.card?.funding || null,
+    cardLast4: charge?.payment_method_details?.card?.last4 || null,
+    cardBrand: charge?.payment_method_details?.card?.brand || null,
     amountTotal: session.amount_total ?? 0,
     amountDiscount: session.total_details?.amount_discount ?? 0,
     amountRefunded: charge?.amount_refunded ?? 0,
@@ -150,8 +146,8 @@ export async function getBooking(sessionId) {
 }
 
 // Occupancy windows (no customer details) for the bookings that tie up bikes.
-export function busyIntervals(bookings, { excludeClientId } = {}) {
-  const busy = blackoutIntervals();
+export function busyIntervals(bookings, { excludeClientId, extra = [] } = {}) {
+  const busy = [...blackoutIntervals(), ...extra];
   for (const b of bookings) {
     if (!BLOCKING.has(b.status)) continue;
     if (b.status === "hold" && excludeClientId && b.clientId === excludeClientId) continue;
@@ -188,7 +184,8 @@ export async function createCheckout(input, origin) {
   const mine = bookings.filter((b) => b.status === "hold" && clientId && b.clientId === clientId);
   await Promise.all(mine.map((b) => stripe.checkout.sessions.expire(b.id).catch(() => {})));
 
-  const busy = busyIntervals(bookings.filter((b) => !mine.includes(b)));
+  const extra = manualRentalIntervals(await listBikes());
+  const busy = busyIntervals(bookings.filter((b) => !mine.includes(b)), { extra });
   const onSite = onSiteBikes(quote.location) > 0;
   const available = bikesAvailable(busy, quote.start, quote.end, poolFor(quote.location.id));
   if (available < quote.bikes) {
@@ -274,7 +271,7 @@ export async function createCheckout(input, origin) {
 export async function finalizeBooking(sessionId, { origin, now = Date.now() } = {}) {
   const stripe = requireStripe();
   const booking = await getBooking(sessionId);
-  if (!booking || booking.state) return booking;
+  if (!booking || booking.state || booking.walkup) return booking; // parked-bike rentals finish in walkup.js
   if (booking.status !== "requested" && booking.status !== "confirmed") return booking;
 
   const firstIn = (b) =>
@@ -385,6 +382,7 @@ export async function cancelBooking(sessionId, { origin } = {}) {
   );
   await stripe.paymentIntents.update(booking.paymentIntentId, { metadata: { booking_state: "cancelled" } });
   Object.assign(booking, { status: "refunded", state: "cancelled", amountRefunded: booking.amountTotal });
+  if (booking.walkup && booking.bikeId) await returnBike(booking.bikeId).catch((err) => console.error("[cancel walkup]", err));
   await Promise.all([sendCustomerEmail("cancelled", booking), alertOwner("cancelled", booking, { origin })]);
   return booking;
 }
@@ -413,6 +411,7 @@ export async function sweepBookings({ origin, now = Date.now() } = {}) {
   const due = (since, minutes) => now - since >= (minutes - 1) * 60 * 1000;
 
   for (const b of await listBookings()) {
+    if (b.walkup) continue; // walkup.js handles these
     if (b.status === "requested" && !b.state) {
       await finalizeBooking(b.id, { origin, now });
       done.announced.push(b.ref);

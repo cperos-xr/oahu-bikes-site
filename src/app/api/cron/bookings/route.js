@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getStripe, sweepBookings } from "@/lib/booking/stripe-bookings";
 import { originFromRequest } from "@/lib/booking/server-utils";
+import { sweepWalkups } from "@/lib/booking/walkup";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,9 @@ export async function GET(request) {
   if (!getStripe()) return NextResponse.json({ skipped: "STRIPE_SECRET_KEY is not set" });
 
   try {
-    return NextResponse.json(await sweepBookings({ origin: originFromRequest(request) }));
+    const bookings = await sweepBookings({ origin: originFromRequest(request) });
+    const walkups = await sweepWalkups();
+    return NextResponse.json({ ...bookings, walkups });
   } catch (err) {
     console.error("[cron bookings]", err);
     return NextResponse.json({ error: "Sweep failed" }, { status: 500 });

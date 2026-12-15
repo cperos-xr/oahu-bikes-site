@@ -105,6 +105,36 @@ export const LOCATIONS = [
   // and its page at /hotels/<id> starts offering its own pickup spot.
 ];
 
+// ---------------------------------------------------------------------------
+// Parked bikes ("walk-up" rentals). On days you leave a bike at a park with a
+// lockbox, you switch it on for the day (admin, or tell Hermes). Anyone who
+// scans its QR code (/bike/<number>) can rent it right now: they sign the
+// waiver, verify a photo ID, pay by credit or debit card, and only then see the
+// lockbox code. The switch resets every night, so a bike is never left on by
+// accident.
+// ---------------------------------------------------------------------------
+
+// Walk-up rental lengths (keys of RENTALS). Multi-day is by phone or online booking.
+export const WALKUP_RENTALS = ["half-day", "full-day"];
+
+// Card types accepted for walk-up rentals. Stripe reports "credit", "debit",
+// "prepaid" or "unknown". Prepaid and gift cards are the ones people disappear
+// behind, so those (and unknown) are refused. Debit is fine: it's tied to a
+// real bank account in the rider's name.
+export const CARD_FUNDING_ALLOWED = ["credit", "debit"];
+
+// Photo ID check (Stripe Identity: ID document plus a selfie match). Leave on:
+// the lockbox code is only shown after it passes.
+export const REQUIRE_ID_CHECK = true;
+export const RIDER_MIN_AGE = 18;
+// A passed ID check is good for this long, enough to get through checkout.
+export const ID_CHECK_VALID_MINUTES = 45;
+
+// Default "last start" for a parked bike, Hawaii time. After this, the bike
+// can't be started (you're on your way to pick it up). A rental started
+// before then can run past it. Override per bike when you switch it on.
+export const WALKUP_LAST_START = "17:00";
+
 // Days when fewer (or no) bikes can be booked — maintenance, holidays,
 // a private rental you arranged by text, etc. Dates are inclusive, Hawaii
 // time. `bikes` defaults to the whole fleet.
@@ -174,4 +204,24 @@ export function hotelSteps(onSite) {
     { step: 4, title: "Unlock & Go", desc: "Use your code to open lockbox, grab key, helmet & U-lock" },
     { step: 5, title: "Secure Return", desc: "Lock bike back in designated spot, return key to lockbox" },
   ];
+}
+
+// Bike numbers on the QR stickers: 1 to FLEET_SIZE.
+export const BIKE_IDS = Array.from({ length: FLEET_SIZE }, (_, i) => String(i + 1));
+
+// Where a parked bike can be left: the public spots (not a hotel's own).
+export function parkingSpots() {
+  return LOCATIONS.filter((l) => !l.partner);
+}
+
+// "magic", "Magic Island" or "magic-island" -> the spot, or null.
+export function findSpot(text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t) return null;
+  const spots = parkingSpots();
+  return (
+    spots.find((l) => l.id === t || l.name.toLowerCase() === t) ||
+    spots.find((l) => l.id.includes(t) || l.name.toLowerCase().includes(t)) ||
+    null
+  );
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FLEET_SIZE } from "@/lib/booking/config";
 import { blackoutIntervals } from "@/lib/booking/availability";
 import { busyIntervals, getStripe, listBookings } from "@/lib/booking/stripe-bookings";
+import { listBikes, manualRentalIntervals } from "@/lib/booking/bike-store";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,8 @@ export async function GET(request) {
 
   try {
     const client = new URL(request.url).searchParams.get("client");
-    const busy = busyIntervals(await listBookings(), { excludeClientId: client }).filter((i) => i.end > now);
+    const extra = manualRentalIntervals(await listBikes());
+    const busy = busyIntervals(await listBookings(), { excludeClientId: client, extra }).filter((i) => i.end > now);
     return NextResponse.json({ configured: true, fleetSize: FLEET_SIZE, now, busy }, noStore);
   } catch (err) {
     console.error("[availability]", err);

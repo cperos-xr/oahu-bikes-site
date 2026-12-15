@@ -172,3 +172,30 @@ export async function sendOwnerEmail(kind, booking, { origin } = {}) {
     send({ to: owner, idempotencyKey: `${kind}-owner-${booking.id}`, ...ownerEmail(kind, booking, origin) }),
   ]));
 }
+
+// The lockbox code goes out by email too, in case they close the page. (It's
+// also on the confirmation page, which is what most riders will use.)
+export async function sendWalkupEmail(booking, { combo, spot }) {
+  if (!emailConfigured() || !booking.customer.email) return;
+  const hi = `Aloha${booking.customer.name ? ` ${booking.customer.name.split(" ")[0]}` : ""},`;
+  settle(await Promise.allSettled([
+    send({
+      to: booking.customer.email,
+      idempotencyKey: `walkup-customer-${booking.id}`,
+      subject: `Your e-bike is ready: bike #${booking.bikeId}, lockbox code ${combo}`,
+      lines: [
+        hi, "", `Mahalo! Bike #${booking.bikeId} is yours until ${formatClock(booking.end)}.`, "",
+        `Lockbox code: ${combo}`,
+        `Where: ${spot}`,
+        `Return by: ${formatDate(booking.end)} at ${formatClock(booking.end)}`,
+        `Paid: ${formatMoney(booking.amountTotal)}`,
+        `Booking: ${booking.ref}`, "",
+        "• The key, helmet and U-lock are in the lockbox. Wear the helmet and lock the bike every time you stop.",
+        "• When you're done, lock the bike back up in the same spot, put the key in the lockbox, and tap \"I returned the bike\" on your confirmation page.",
+        `• Any problem: call or text ${PHONE}.`, "",
+        "Rental terms:", ...RENTAL_TERMS.map((t) => `• ${t}`), "",
+        "Oahu.BIKE",
+      ],
+    }),
+  ]));
+}

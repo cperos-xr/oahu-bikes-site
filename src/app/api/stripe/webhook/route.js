@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { APP_TAG, finalizeBooking, getStripe } from "@/lib/booking/stripe-bookings";
 import { originFromRequest } from "@/lib/booking/server-utils";
+import { finalizeWalkup } from "@/lib/booking/walkup";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ export async function POST(request) {
   const session = event.data.object;
   if (PAID_EVENTS.has(event.type) && session?.metadata?.app === APP_TAG) {
     try {
-      await finalizeBooking(session.id, { origin: originFromRequest(request) });
+      if (session.metadata.kind === "walkup") await finalizeWalkup(session.id);
+      else await finalizeBooking(session.id, { origin: originFromRequest(request) });
     } catch (err) {
       // A 500 makes Stripe retry later.
       console.error("[webhook]", event.type, session.id, err);

@@ -167,3 +167,37 @@ export async function alertOwner(kind, booking, { origin } = {}) {
     if (result.status === "rejected") console.error(`[alert ${kind}]`, result.reason);
   }
 }
+
+// A plain notice that isn't a booking request: a parked bike was rented or
+// returned, the morning and evening bike checklists, a card turned away.
+// Goes to Bark and Discord (Hermes can read the channel). `urgent` makes the
+// Bark banner time-sensitive; nothing here ever rings the critical alarm.
+export async function notifyOwner({ title, lines = [], urgent = false, url } = {}) {
+  const key = barkKey();
+  const server = (process.env.BARK_SERVER || "https://api.day.app").replace(/\/+$/, "");
+  const link = url || `${(adminOrigin() || process.env.SITE_URL || "https://www.oahu.bike").replace(/\/+$/, "")}/admin`;
+  const jobs = [];
+  if (key) {
+    const params = new URLSearchParams({ group: "Oahu.BIKE bikes", url: link, level: urgent ? "timeSensitive" : "active" });
+    jobs.push(
+      fetch(`${server}/${encodeURIComponent(key)}/${encodeURIComponent(title)}/${encodeURIComponent(lines.join("\n") || " ")}?${params}`).then(
+        async (res) => {
+          if (!res.ok) throw new Error(`bark ${res.status}: ${(await res.text()).slice(0, 200)}`);
+        }
+      )
+    );
+  }
+  if (process.env.DISCORD_WEBHOOK_URL) {
+    const mention = urgent && process.env.DISCORD_MENTION ? `${process.env.DISCORD_MENTION} ` : "";
+    jobs.push(
+      postJson(process.env.DISCORD_WEBHOOK_URL, {
+        username: "Oahu.BIKE bikes",
+        content: [`${mention}**${title}**`, ...lines].join("\n").slice(0, 1900),
+        allowed_mentions: { parse: [], users: [...(process.env.DISCORD_MENTION || "").matchAll(/<@!?(\d+)>/g)].map((m) => m[1]) },
+      })
+    );
+  }
+  for (const result of await Promise.allSettled(jobs)) {
+    if (result.status === "rejected") console.error("[notify]", result.reason);
+  }
+}
