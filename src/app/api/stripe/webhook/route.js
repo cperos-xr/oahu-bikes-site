@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { APP_TAG, finalizeBooking, getStripe } from "@/lib/booking/stripe-bookings";
 import { originFromRequest } from "@/lib/booking/server-utils";
 import { finalizeWalkup } from "@/lib/booking/walkup";
+import { MONTHLY_TAG } from "@/lib/booking/config";
+import { notifyOwner } from "@/lib/booking/alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,22 @@ export async function POST(request) {
       console.error("[webhook]", event.type, session.id, err);
       return NextResponse.json({ error: "Failed to process booking" }, { status: 500 });
     }
+  }
+
+  // A monthly subscription (the unlisted /monthly page). Nothing to finalize;
+  // just tell the owner so they can call the customer and set up pickup.
+  if (event.type === "checkout.session.completed" && session?.metadata?.app === MONTHLY_TAG) {
+    const who = session.customer_details || {};
+    const n = session.metadata.bikes;
+    await notifyOwner({
+      title: `MONTHLY RENTAL PAID: ${who.name || "someone"}, ${n} bike${n === "1" ? "" : "s"}`,
+      lines: [
+        `${who.name || "(no name)"} \u00b7 ${who.phone || "no phone"} \u00b7 ${who.email || "no email"}`,
+        "Call or text them to set up pickup and the rental agreement. Cancel or refund in Stripe.",
+      ],
+      urgent: true,
+      url: "https://dashboard.stripe.com/subscriptions",
+    });
   }
 
   return NextResponse.json({ received: true });

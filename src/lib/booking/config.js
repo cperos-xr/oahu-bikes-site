@@ -225,3 +225,20 @@ export function findSpot(text) {
     null
   );
 }
+
+// ---------------------------------------------------------------------------
+// Monthly rental (an unlisted page at /monthly that you send to one person).
+// A Stripe subscription: billed now and then every month until cancelled.
+// ---------------------------------------------------------------------------
+// Tag for the webhook. Deliberately not the booking APP_TAG, so the booking
+// code never mistakes a subscription for a rental booking.
+export const MONTHLY_TAG = "oahu-bike-monthly";
+export const MONTHLY_PRICE_CENTS = 50000; // per bike, per month
+export const MONTHLY_MAX_BIKES = 2;
+export const MONTHLY_TERMS = [
+  "Billed $500 per bike now and again every month until you cancel. Your first month starts when you pay.",
+  `Cancel any time by calling or texting ${PHONE}. A cancellation takes effect at the end of the month you've already paid for. Partial months aren't refunded.`,
+  "Helmet and U-lock are included. Always lock the bike when you leave it.",
+  "Riders must be 18 or older and sign the rental agreement. You're responsible for the bike while it's with you.",
+  `We'll call or text ${PHONE} to set up pickup. If we can't provide your bike, we'll refund you in full.`,
+];
