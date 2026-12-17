@@ -41,10 +41,11 @@ export async function POST(request) {
     const who = session.customer_details || {};
     const n = session.metadata.bikes;
     await notifyOwner({
-      title: `MONTHLY RENTAL PAID: ${who.name || "someone"}, ${n} bike${n === "1" ? "" : "s"}`,
+      title: `MONTHLY RENTAL PAID: ${who.name || "someone"}, ${n} bike${n === "1" ? "" : "s"}, ${session.metadata.months} mo`,
       lines: [
         `${who.name || "(no name)"} \u00b7 ${who.phone || "no phone"} \u00b7 ${who.email || "no email"}`,
-        "Call or text them to set up pickup and the rental agreement. Cancel or refund in Stripe.",
+        `Starts ${session.metadata.start}, return by ${session.metadata.end}. Card is saved on file for late days or damage.`,
+        "Call or text them to set up pickup, check ID and sign the rental agreement.",
       ],
       urgent: true,
       url: "https://dashboard.stripe.com/subscriptions",

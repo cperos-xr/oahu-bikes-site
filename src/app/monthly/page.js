@@ -18,7 +18,7 @@ export default function MonthlyPage() {
         <h1 className="text-3xl font-semibold text-slate-900">Monthly e-bike rental</h1>
         <p className="mt-3 text-slate-600">
           Have an electric bike for your whole stay or your daily commute in Honolulu. {price} per bike, per month,
-          with helmet and U-lock included. Cancel any time.
+          with helmet and U-lock included. Pick 1 to 3 months and pay once, up front.
         </p>
         <MonthlyForm />
         <p className="mt-6 text-center text-sm text-slate-600">

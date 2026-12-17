@@ -29,6 +29,15 @@ export function addDays(dateStr, n) {
   return ms == null ? null : hawaiiDateStr(ms + n * DAY_MS);
 }
 
+// "2026-01-31" + 1 month -> "2026-02-28" (the day is clamped to the month's end).
+export function addMonths(dateStr, n) {
+  if (hawaiiToMs(dateStr) == null) return null;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10);
+}
+
 // "13:00" -> "1:00 PM"
 export function timeLabel(timeStr) {
   const [hh, mm] = timeStr.split(":").map(Number);

@@ -231,14 +231,20 @@ export function findSpot(text) {
 // A Stripe subscription: billed now and then every month until cancelled.
 // ---------------------------------------------------------------------------
 // Tag for the webhook. Deliberately not the booking APP_TAG, so the booking
-// code never mistakes a subscription for a rental booking.
+// code never mistakes a monthly rental for a regular booking.
 export const MONTHLY_TAG = "oahu-bike-monthly";
 export const MONTHLY_PRICE_CENTS = 50000; // per bike, per month
 export const MONTHLY_MAX_BIKES = 2;
+export const MONTHLY_MAX_MONTHS = 3;
+export const MONTHLY_EXTEND_PER_DAY_CENTS = 2000; // extension arranged before the end date
+export const MONTHLY_LATE_PER_DAY_CENTS = 5000; // kept past the end date without telling us
 export const MONTHLY_TERMS = [
-  "Billed $500 per bike now and again every month until you cancel. Your first month starts when you pay.",
-  `Cancel any time by calling or texting ${PHONE}. A cancellation takes effect at the end of the month you've already paid for. Partial months aren't refunded.`,
+  "A fixed term, paid once up front: $500 per bike for each month. Nothing renews and you don't need to cancel.",
+  `Want it longer? Call or text ${PHONE} before your end date and extend at the same rate, $500 per bike for another month, or $20 per day for a shorter extension.`,
+  "Keeping the bike past your end date without telling us is billed at $50 per day to the card you pay with.",
+  "If the bike is 72 hours past your end date and we haven't heard from you, we'll treat it as stolen, report it to the police, and charge the card for its replacement cost.",
+  "By paying, you let us charge that card for late days, and for repairs or replacement if the bike is damaged, lost or not returned.",
   "Helmet and U-lock are included. Always lock the bike when you leave it.",
-  "Riders must be 18 or older and sign the rental agreement. You're responsible for the bike while it's with you.",
+  "Riders must be 18 or older, show photo ID at pickup, and sign the rental agreement. You're responsible for the bike while it's with you.",
   `We'll call or text ${PHONE} to set up pickup. If we can't provide your bike, we'll refund you in full.`,
 ];
