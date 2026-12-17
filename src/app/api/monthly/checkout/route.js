@@ -69,7 +69,7 @@ export async function POST(request) {
         submit: {
           message:
             `By paying you agree to the monthly rental terms and the rental agreement (${origin}/waiver). ` +
-            "You let Oahu E-bikes charge this card for late days ($50/day if you keep the bike past your end date without telling us) and for repair or replacement if the bike is damaged, lost or not returned. After 72 hours late with no word, the bike is treated as stolen and reported to the police.",
+            "You let Oahu E-bikes charge this card for late days ($50/day if you keep the bike past your end date without telling us) and for repair or replacement if the bike is damaged, lost or not returned. After 72 hours late with no word, the bike is treated as stolen and reported to the police, and the card is charged $1,800 for its replacement.",
         },
       },
       success_url: `${origin}/monthly/thanks`,

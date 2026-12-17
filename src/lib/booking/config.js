@@ -242,7 +242,7 @@ export const MONTHLY_TERMS = [
   "A fixed term, paid once up front: $500 per bike for each month. Nothing renews and you don't need to cancel.",
   `Want it longer? Call or text ${PHONE} before your end date and extend at the same rate, $500 per bike for another month, or $20 per day for a shorter extension.`,
   "Keeping the bike past your end date without telling us is billed at $50 per day to the card you pay with.",
-  "If the bike is 72 hours past your end date and we haven't heard from you, we'll treat it as stolen, report it to the police, and charge the card for its replacement cost.",
+  "If the bike is 72 hours past your end date and we haven't heard from you, we'll treat it as stolen, report it to the police, and charge the card $1,800 for its replacement.",
   "By paying, you let us charge that card for late days, and for repairs or replacement if the bike is damaged, lost or not returned.",
   "Helmet and U-lock are included. Always lock the bike when you leave it.",
   "Riders must be 18 or older, show photo ID at pickup, and sign the rental agreement. You're responsible for the bike while it's with you.",
