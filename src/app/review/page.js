@@ -14,7 +14,7 @@ const GOOGLE_REVIEW_URL =
 // Yelp: set this once the Yelp business page is claimed. It is the page's
 // alias from its yelp.com/biz/<alias> address, e.g. "oahu-e-bikes-honolulu".
 // While it is empty the Yelp button is simply not shown.
-const YELP_BIZ_ALIAS = "";
+const YELP_BIZ_ALIAS = "oahu-e-bikes-urban-honolulu";
 const YELP_REVIEW_URL = YELP_BIZ_ALIAS
   ? `https://www.yelp.com/writeareview/biz/${YELP_BIZ_ALIAS}`
   : "";
